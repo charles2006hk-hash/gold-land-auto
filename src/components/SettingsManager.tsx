@@ -13,7 +13,7 @@ import { doc, setDoc, collection, addDoc, serverTimestamp, query, orderBy, limit
 import { ref, uploadString } from 'firebase/storage';
 
 import { SystemSettings, Vehicle } from '@/types';
-import { OCBC_NEW_HP, OCBC_NEW_LEASE, OCBC_USED_HP, OCBC_USED_LEASE } from '@/utils/LoanCalculator';
+import { DEFAULT_OCBC_TABLES, OCBC_EFFECTIVE_DATE } from '@/utils/LoanCalculator';
 
 // ★ 補上系統預設大內總帳分類 (當設定檔沒有時墊底)
 const DEFAULT_LEDGER_CATEGORIES = [
@@ -1142,28 +1142,58 @@ const SettingsManager = ({
 
                         {/* C. 上會佣金比例矩陣 (Bank Commission Tables) */}
                         <div className="bg-slate-900 p-5 rounded-xl border border-slate-700 shadow-lg mt-6 text-white">
-                            <h3 className="font-bold text-lg mb-1 text-yellow-400">銀行上會佣金比例表 (Commission Matrices)</h3>
-                            <p className="text-xs text-slate-400 mb-4">進階設定：每年銀行調整佣金時，可在此直接修改 JSON 數據。</p>
+                            <div className="flex flex-wrap justify-between items-center gap-2 mb-2">
+                                <div>
+                                    <h3 className="font-bold text-lg text-yellow-400">銀行上會佣金比例表 (Commission Matrices)</h3>
+                                    <p className="text-xs text-slate-400 mt-0.5">
+                                        目前生效日期：<span className="text-emerald-400 font-mono font-bold">{settings.commissionTables?.effectiveDate || OCBC_EFFECTIVE_DATE}</span>（每半年銀行換表時可直接貼上新 JSON 更新）
+                                    </p>
+                                </div>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        if (!confirm(`確定要載入系統內建的最新 OCBC (${OCBC_EFFECTIVE_DATE}) 完整費率表並覆蓋現有設定嗎？`)) return;
+                                        updateSettings('commissionTables', DEFAULT_OCBC_TABLES);
+                                        const el = document.getElementById('commission_json_editor') as HTMLTextAreaElement;
+                                        if (el) el.value = JSON.stringify(DEFAULT_OCBC_TABLES, null, 2);
+                                        alert(`✅ 已套用最新 OCBC (${OCBC_EFFECTIVE_DATE}) 費率表！`);
+                                    }}
+                                    className="bg-yellow-500 hover:bg-yellow-400 text-black px-3 py-1.5 rounded-lg text-xs font-black shadow-sm transition-colors"
+                                >
+                                    ↻ 套用最新預設表 ({OCBC_EFFECTIVE_DATE})
+                                </button>
+                            </div>
                             
                             <div className="bg-slate-800 rounded-lg border border-slate-600 p-1">
                                 <textarea 
-                                    rows={10}
+                                    id="commission_json_editor"
+                                    key={settings.commissionTables?.effectiveDate || 'default'}
+                                    rows={12}
                                     className="w-full bg-transparent text-green-400 font-mono text-[10px] md:text-xs outline-none p-3 custom-scrollbar"
-                                    defaultValue={JSON.stringify(settings.commissionTables || { OCBC_NEW_HP, OCBC_NEW_LEASE, OCBC_USED_HP, OCBC_USED_LEASE }, null, 2)}
-                                    onBlur={(e) => {
+                                    defaultValue={JSON.stringify(settings.commissionTables || DEFAULT_OCBC_TABLES, null, 2)}
+                                />
+                            </div>
+                            <div className="flex justify-between items-center mt-3">
+                                <p className="text-[10px] text-slate-400">
+                                    💡 陣列格式：全保 [24, 36, 48, 60期]｜三保 [24, 36, 48期]｜翻按 [24, 36期]
+                                </p>
+                                <button
+                                    type="button"
+                                    onClick={() => {
+                                        const el = document.getElementById('commission_json_editor') as HTMLTextAreaElement;
                                         try {
-                                            const newTables = JSON.parse(e.target.value);
+                                            const newTables = JSON.parse(el.value);
                                             updateSettings('commissionTables', newTables);
-                                            alert("✅ 佣金表已成功更新！");
+                                            alert("✅ 佣金表已成功儲存至雲端！");
                                         } catch (err) {
                                             alert("❌ JSON 格式錯誤，請檢查是否有漏掉逗號或引號。");
                                         }
                                     }}
-                                />
+                                    className="bg-emerald-600 hover:bg-emerald-500 text-white px-4 py-1.5 rounded-lg text-xs font-bold shadow-sm transition-colors"
+                                >
+                                    儲存佣金表
+                                </button>
                             </div>
-                            <p className="text-[9px] text-slate-500 mt-2">
-                                💡 陣列中的四個數字分別代表: [24個月, 36個月, 48個月, 60個月] 的佣金百分比。
-                            </p>
                         </div>
                     </div>
                 )}
