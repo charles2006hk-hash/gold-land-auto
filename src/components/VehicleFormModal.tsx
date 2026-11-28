@@ -13,7 +13,7 @@ import { query, collection, where, onSnapshot, getDocs, updateDoc, doc } from "f
 
 import { COMPANY_INFO, ALL_CB_PORTS, PORTS_HK_GD, PORTS_MO_GD } from '@/config/constants';
 import { Vehicle, CrossBorderData, Payment, Expense } from '@/types';
-import { calculateAutoLoan, calculateRuleOf78Settlement } from '@/utils/LoanCalculator';
+import { calculateAutoLoan, calculateRuleOf78Settlement, DEFAULT_OCBC_TABLES, getLeaseAdvanceMonths } from '@/utils/LoanCalculator';
 
 const EQUIPMENT_DB: Record<string, string[]> = {
     'Toyota': ['行貨', '雙側電門', '雙天窗', '中排大班椅', '360泊車鏡頭', 'JBL高級音響', 'HUD投射錶板', '電尾門', '防撞系統', '原廠大包圍', '七座有通道'],
@@ -309,10 +309,73 @@ const VehicleFormModal = ({
         if (typeof window !== 'undefined') sessionStorage.setItem('gla_veh_tab', rightTab);
     }, [rightTab]);
     
-    const [financeMonths, setFinanceMonths] = useState(48);
-    const [financeRate, setFinanceRate] = useState(3.5); 
-    const [financeType, setFinanceType] = useState<'HP' | 'Lease'>('HP'); 
-    const [financeAdvanceMonths, setFinanceAdvanceMonths] = useState((v as any).financeAdvanceMonths || 6);
+    const [financeMonths, setFinanceMonths] = useState<number>((v as any).financeMonths || 48);
+    const [financeRate, setFinanceRate] = useState<number>((v as any).financeRate || 3.5); 
+    const [financeType, setFinanceType] = useState<'HP' | 'Lease'>((v as any).financeType || 'HP'); 
+    const [financeAdvanceMonths, setFinanceAdvanceMonths] = useState<number>((v as any).financeAdvanceMonths || 5);
+    // ★ 新增：銀行方案條件（全保/三保、加擔保人、翻按）
+    const [financeIsThirdParty, setFinanceIsThirdParty] = useState<boolean>(false);
+    const [financeHasGuarantor, setFinanceHasGuarantor] = useState<boolean>(false);
+    const [financeIsRefinance, setFinanceIsRefinance] = useState<boolean>(false);
+
+    // ★ 動態取得當前銀行方案的「合法期數」與「合法平息清單」
+    const isUsedCarForLoan = v.purchaseType === 'Used' || v.purchaseType === 'Consignment';
+
+    const { allowedFinanceMonths, availableFinanceRates } = useMemo(() => {
+        const monthsList = financeIsRefinance
+            ? [24, 36]
+            : financeIsThirdParty
+                ? [24, 36, 48]
+                : [24, 36, 48, 60];
+
+        let tableKey = 'OCBC_NEW_HP';
+        if (financeIsRefinance) {
+            tableKey = financeHasGuarantor ? 'OCBC_REFINANCE_HP_GUARANTOR' : 'OCBC_REFINANCE_HP';
+        } else if (financeIsThirdParty) {
+            tableKey = financeType === 'Lease'
+                ? (financeHasGuarantor ? 'OCBC_TP_LEASE_GUARANTOR' : 'OCBC_TP_LEASE')
+                : (financeHasGuarantor ? 'OCBC_TP_HP_GUARANTOR' : 'OCBC_TP_HP');
+        } else if (isUsedCarForLoan) {
+            tableKey = financeType === 'Lease'
+                ? (financeHasGuarantor ? 'OCBC_USED_LEASE_GUARANTOR' : 'OCBC_USED_LEASE')
+                : (financeHasGuarantor ? 'OCBC_USED_HP_GUARANTOR' : 'OCBC_USED_HP');
+        } else {
+            tableKey = financeType === 'Lease'
+                ? (financeHasGuarantor ? 'OCBC_NEW_LEASE_GUARANTOR' : 'OCBC_NEW_LEASE')
+                : (financeHasGuarantor ? 'OCBC_NEW_HP_GUARANTOR' : 'OCBC_NEW_HP');
+        }
+
+        const tables = settings?.commissionTables || DEFAULT_OCBC_TABLES;
+        const activeTable = tables[tableKey] || (DEFAULT_OCBC_TABLES as any)[tableKey] || {};
+        const rates = Object.keys(activeTable)
+            .map(r => Number(r))
+            .filter(r => !isNaN(r))
+            .sort((a, b) => a - b);
+
+        return { allowedFinanceMonths: monthsList, availableFinanceRates: rates };
+    }, [financeType, financeIsThirdParty, financeHasGuarantor, financeIsRefinance, isUsedCarForLoan, settings?.commissionTables]);
+
+    // ★ 切換方案時，自動修正期數、Lease 預繳期數、及預設平息（防止選到無效數值）
+    useEffect(() => {
+        if (financeIsRefinance && financeType !== 'HP') {
+            setFinanceType('HP');
+        }
+        if (!allowedFinanceMonths.includes(financeMonths)) {
+            setFinanceMonths(allowedFinanceMonths[allowedFinanceMonths.length - 1]);
+        }
+    }, [allowedFinanceMonths, financeMonths, financeIsRefinance, financeType]);
+
+    useEffect(() => {
+        if (financeType === 'Lease') {
+            setFinanceAdvanceMonths(getLeaseAdvanceMonths(financeMonths));
+        }
+    }, [financeType, financeMonths]);
+
+    useEffect(() => {
+        if (availableFinanceRates.length > 0 && !availableFinanceRates.some(r => Math.abs(r - financeRate) < 0.001)) {
+            setFinanceRate(availableFinanceRates[0]);
+        }
+    }, [availableFinanceRates, financeRate]);
     const [financeStatus, setFinanceStatus] = useState<'Pending' | 'Confirmed'>((v as any).financeStatus || 'Pending');
     const [financeStartDate, setFinanceStartDate] = useState((v as any).financeStartDate || new Date().toISOString().split('T')[0]);
     const [cbEnabled, setCbEnabled] = useState(!!(v.crossBorder?.isEnabled));
@@ -3257,12 +3320,71 @@ const VehicleFormModal = ({
                                 const displayFinDep = financeDepositInput !== '' ? Number(financeDepositInput.replace(/,/g, '')) : currentPaid;
 
                                 const isUsedCar = v.purchaseType === 'Used' || v.purchaseType === 'Consignment';
-                                const calcResult = calculateAutoLoan(displayFinPrice, displayFinDep, financeMonths, financeRate, true, isUsedCar, financeType, settings.commissionTables, financeAdvanceMonths);
+                                const calcResult = calculateAutoLoan(
+                                    displayFinPrice,
+                                    displayFinDep,
+                                    financeMonths,
+                                    financeRate,
+                                    false,
+                                    isUsedCar,
+                                    financeType,
+                                    settings.commissionTables,
+                                    financeType === 'Lease' ? financeAdvanceMonths : undefined,
+                                    {
+                                        isThirdParty: financeIsThirdParty,
+                                        hasGuarantor: financeHasGuarantor,
+                                        isRefinance: financeIsRefinance
+                                    }
+                                );
                                 const settleResult = calcResult.error ? null : calculateRuleOf78Settlement(calcResult.totalInterest || 0, calcResult.monthlyInstallment || 0, financeMonths, settleMonthsPaid);
                                 
                                 return (
                                     <div className="space-y-4 relative z-10">
                                         
+                                        {/* ★ 銀行方案條件列（全保/三保、加擔保人、翻按） */}
+                                        <div className="flex flex-wrap items-center gap-2 bg-slate-50 p-2 rounded-xl border border-slate-200 text-xs">
+                                            <div className="flex bg-white rounded-lg border border-slate-200 p-0.5">
+                                                <button
+                                                    type="button"
+                                                    onClick={() => setFinanceIsThirdParty(false)}
+                                                    className={`px-2.5 py-1 rounded-md font-bold transition-colors ${!financeIsThirdParty ? 'bg-blue-600 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}`}
+                                                >全保</button>
+                                                <button
+                                                    type="button"
+                                                    disabled={financeIsRefinance}
+                                                    onClick={() => setFinanceIsThirdParty(true)}
+                                                    className={`px-2.5 py-1 rounded-md font-bold transition-colors disabled:opacity-40 ${financeIsThirdParty ? 'bg-amber-500 text-white shadow-sm' : 'text-slate-500 hover:bg-slate-100'}`}
+                                                >三保 ($80k-$150k)</button>
+                                            </div>
+
+                                            <label className="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer font-bold text-slate-700 hover:bg-slate-100">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={financeHasGuarantor}
+                                                    onChange={e => setFinanceHasGuarantor(e.target.checked)}
+                                                    className="accent-blue-600"
+                                                />
+                                                加擔保人 (Guarantor)
+                                            </label>
+
+                                            <label className="flex items-center gap-1.5 bg-white px-2.5 py-1.5 rounded-lg border border-slate-200 cursor-pointer font-bold text-slate-700 hover:bg-slate-100">
+                                                <input
+                                                    type="checkbox"
+                                                    checked={financeIsRefinance}
+                                                    onChange={e => {
+                                                        const checked = e.target.checked;
+                                                        setFinanceIsRefinance(checked);
+                                                        if (checked) {
+                                                            setFinanceType('HP');
+                                                            setFinanceIsThirdParty(false);
+                                                        }
+                                                    }}
+                                                    className="accent-purple-600"
+                                                />
+                                                翻按 (Refinance)
+                                            </label>
+                                        </div>
+
                                         {/* 📌 緊湊的輸入網格 */}
                                         <div className="grid grid-cols-1 md:grid-cols-4 gap-x-px gap-y-px bg-slate-100 p-px rounded-xl overflow-hidden border border-slate-200">
                                             <div className="bg-white p-2.5 focus-within:bg-blue-50/20 md:col-span-2">
@@ -3275,39 +3397,48 @@ const VehicleFormModal = ({
                                             <div className="bg-emerald-50/30 p-2.5 focus-within:bg-emerald-50/50 md:col-span-2">
                                                 <div className="flex justify-between items-center mb-0.5">
                                                     <label className={COMPACT_LABEL + " !mb-0 text-emerald-600"}>{financeType === 'Lease' ? '首期預繳金額' : '已付首期/訂金'}</label>
-                                                    {financeType === 'Lease' && <span className="text-[8px] text-emerald-500 font-bold">(供款 x {financeAdvanceMonths}期)</span>}
+                                                    {financeType === 'Lease' && <span className="text-[8px] text-emerald-600 font-bold">(自動對應預繳 {financeAdvanceMonths} 期)</span>}
                                                 </div>
                                                 <div className="flex items-center gap-1 border-b border-transparent focus-within:border-emerald-400 transition-colors px-1">
                                                     <span className="text-emerald-400 font-bold">$</span>
-                                                    <input type="text" value={financeDepositInput !== '' ? financeDepositInput : formatNumberInput(String(currentPaid))} onChange={e => setFinanceDepositInput(formatNumberInput(e.target.value))} disabled={financeType === 'Lease'} className="w-full bg-transparent font-mono font-black text-lg text-emerald-700 outline-none disabled:opacity-50"/>
+                                                    <input
+                                                        type="text"
+                                                        value={financeType === 'Lease' ? formatNumberInput(String(calcResult.requiredAdvancePayment || 0)) : (financeDepositInput !== '' ? financeDepositInput : formatNumberInput(String(currentPaid)))}
+                                                        onChange={e => setFinanceDepositInput(formatNumberInput(e.target.value))}
+                                                        disabled={financeType === 'Lease'}
+                                                        className="w-full bg-transparent font-mono font-black text-lg text-emerald-700 outline-none disabled:opacity-70"
+                                                    />
                                                 </div>
                                             </div>
                                             
                                             <div className="bg-white p-2 flex items-center gap-2">
-                                                <label className={COMPACT_LABEL + " !mb-0 w-12 shrink-0"}>模式</label>
-                                                <select value={financeType} onChange={e => setFinanceType(e.target.value as any)} className={COMPACT_INPUT}>
-                                                    <option value="HP">HP (租購)</option><option value="Lease">Lease (租賃)</option>
+                                                <label className={COMPACT_LABEL + " !mb-0 w-10 shrink-0"}>模式</label>
+                                                <select value={financeType} disabled={financeIsRefinance} onChange={e => setFinanceType(e.target.value as any)} className={COMPACT_INPUT + " disabled:opacity-50"}>
+                                                    <option value="HP">HP (租購)</option>
+                                                    <option value="Lease">Lease (租賃)</option>
                                                 </select>
                                             </div>
-                                            <div className="bg-white p-2 flex items-center gap-2">
-                                                <label className={COMPACT_LABEL + " !mb-0 w-12 shrink-0"}>期數</label>
-                                                <select value={financeMonths} onChange={e => setFinanceMonths(Number(e.target.value))} className={COMPACT_INPUT}>
-                                                    <option value="24">24 個月</option><option value="36">36 個月</option><option value="48">48 個月</option><option value="60">60 個月</option>
+
+                                            {/* ★ 供會月份：按銀行表格動態限制 */}
+                                            <div className="bg-white p-2 flex items-center gap-2 md:col-span-2">
+                                                <label className={COMPACT_LABEL + " !mb-0 w-10 shrink-0"}>期數</label>
+                                                <select value={financeMonths} onChange={e => setFinanceMonths(Number(e.target.value))} className={COMPACT_INPUT + " font-mono"}>
+                                                    {allowedFinanceMonths.map(m => (
+                                                        <option key={m} value={m}>
+                                                            {m} 個月{financeType === 'Lease' ? ` (預繳 ${getLeaseAdvanceMonths(m)} 期)` : ''}
+                                                        </option>
+                                                    ))}
                                                 </select>
                                             </div>
-                                            {financeType === 'Lease' ? (
-                                                <div className="bg-blue-50/30 p-2 flex items-center gap-2">
-                                                    <label className={COMPACT_LABEL + " !mb-0 w-16 shrink-0 text-blue-500"}>首期預繳</label>
-                                                    <select value={financeAdvanceMonths} onChange={e => setFinanceAdvanceMonths(Number(e.target.value))} className={COMPACT_INPUT + " border-blue-200 text-blue-700"}>
-                                                        <option value="3">3 期</option><option value="6">6 期</option>
-                                                    </select>
-                                                </div>
-                                            ) : (
-                                                <div className="bg-white p-2 hidden md:block"></div> /* Empty filler */
-                                            )}
+
+                                            {/* ★ 平息 %：改為按銀行表格動態下拉選擇 */}
                                             <div className="bg-white p-2 flex items-center gap-2">
                                                 <label className={COMPACT_LABEL + " !mb-0 w-12 shrink-0"}>平息%</label>
-                                                <input type="number" step="0.01" value={financeRate} onChange={e => setFinanceRate(Number(e.target.value))} className={COMPACT_INPUT + " font-mono text-center"} />
+                                                <select value={financeRate.toFixed(2)} onChange={e => setFinanceRate(Number(e.target.value))} className={COMPACT_INPUT + " font-mono text-center text-blue-700"}>
+                                                    {availableFinanceRates.map(r => (
+                                                        <option key={r} value={r.toFixed(2)}>{r.toFixed(2)}%</option>
+                                                    ))}
+                                                </select>
                                             </div>
                                         </div>
 
@@ -3380,7 +3511,10 @@ const VehicleFormModal = ({
                                                         <Building2 size={60} className="absolute right-0 opacity-[0.03] translate-x-2 -translate-y-2"/>
                                                         <div className="relative z-10 flex flex-col">
                                                             <span className="text-[10px] font-black text-yellow-500 uppercase flex items-center"><Building2 size={12} className="mr-1"/> 內部佣金預估</span>
-                                                            <span className="text-[9px] text-slate-400 font-mono mt-0.5">{isUsedCar ? '二手表' : '新車表'} | 回佣: {calcResult.commissionRate}%</span>
+                                                            <span className="text-[9px] text-slate-400 font-mono mt-0.5">
+                                                                {financeIsRefinance ? '翻按表' : (financeIsThirdParty ? '三保表' : (isUsedCar ? '二手表' : '新車表'))}
+                                                                {financeHasGuarantor ? ' (加擔保人)' : ''} · {financeType} | 回佣: {calcResult.commissionRate}%
+                                                            </span>
                                                         </div>
                                                         <div className="text-xl font-black text-green-400 font-mono relative z-10">${calcResult.dealerCommission?.toLocaleString()}</div>
                                                     </div>
