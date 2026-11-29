@@ -285,27 +285,42 @@ export default function FinanceModule({ inventory, settings, setEditingVehicle, 
             (v.maintenanceRecords || []).filter((m:any) => m.costStatus === 'Paid' && m.cost > 0 && m.costMethod !== 'Staff_Advance').forEach((m: any) => ledger.push({ id: `maint_out_${m.id}`, date: m.costDate || m.date, type: 'OUT', amount: roundMoney(Number(m.cost)), category: '營運開支 (Expenses)', desc: `[維修成本] ${m.item} - ${m.vendor}`, ref: v.regMark || '未出牌', method: m.costMethod || '', remark: m.costRemark || '', rawDate: new Date(m.costDate || m.date).getTime() }));
         });
 
-        // 公司雜費 (非代墊)
+        // 公司雜費 (排除員工代墊，且排除由車輛系統自動同步的紀錄，避免與上方 inventory 重複計算)
         companyExpenses.forEach((c: any) => {
-            if (c.paymentMethod !== 'Staff_Advance') {
-                // ★ 核心修復 2：流水帳的日期提取統一標準
-                const safeDate = c.dueDate || c.date || c.paymentDate || new Date().toISOString().split('T')[0];
-                const rawTimestamp = new Date(c.dueDate || c.date || c.paymentDate || c.createdAt?.seconds * 1000 || Date.now()).getTime();
-                
-                ledger.push({ 
-                    id: `comp_${c.id}`, date: safeDate, 
-                    type: c.flow || 'OUT', amount: roundMoney(Number(c.amount)), category: c.category?.includes('股東') ? '資本帳戶 (Capital)' : '營運開支 (Company)', 
-                    desc: `[公司雜費] ${c.category} - ${c.title}`, ref: c.category?.includes('股東') ? getCleanShareholderName(c.title) : '內部', method: c.paymentMethod || '', 
-                    remark: '', rawDate: rawTimestamp 
-                });
-            }
+            if (c.paymentMethod === 'Staff_Advance' || c.refVehicleId || c.sourceModule) return;
+            const safeDate = c.dueDate || c.date || c.paymentDate || new Date().toISOString().split('T')[0];
+            const rawTimestamp = new Date(c.dueDate || c.date || c.paymentDate || c.createdAt?.seconds * 1000 || Date.now()).getTime();
+            const flowType = c.flow || c.type || 'OUT';
+            
+            ledger.push({ 
+                id: `comp_${c.id}`, date: safeDate, 
+                type: flowType, amount: roundMoney(Math.abs(Number(c.amount) || 0)), 
+                category: c.category?.includes('股東') ? '資本帳戶' : '營運開支', 
+                desc: `[公司雜費] ${c.category} - ${c.title || c.desc || ''}`, 
+                ref: c.category?.includes('股東') ? getCleanShareholderName(c.title) : '內部', 
+                method: c.paymentMethod || c.method || '', 
+                remark: c.remark || '', rawDate: rawTimestamp 
+            });
         });
 
+        // 行家往來帳 (排除車輛轉入的應付計提，僅計算實際現金收付與結清)
         ledgers.forEach((l: any) => {
-            const isCashIn = l.type === 'receivable' ? (l.note.includes('收') || l.note.includes('還')) : (l.note.includes('借入') || l.note.includes('收'));
-            ledger.push({ id: `ptn_${l.id}`, date: l.date, type: isCashIn ? 'IN' : 'OUT', amount: roundMoney(Number(l.amount)), category: '往來帳 (Partner Ledger)', desc: `[行家] ${l.note}`, ref: l.partner, method: l.method || '', remark: l.refNo || '', rawDate: new Date(l.date).getTime() });
+            if (l.sourceModule === 'vehicle_finance' || l.sourceModule === 'vehicle_expense' || l.sourceModule === 'vehicle_maintenance') {
+                return;
+            }
+            const isCashIn = l.type === 'receivable'
+                ? (l.note.includes('收') || l.note.includes('還')) && !l.note.includes('結清')
+                : (l.note.includes('借入') || l.note.includes('收'));
+            ledger.push({ 
+                id: `ptn_${l.id}`, date: l.date, 
+                type: isCashIn ? 'IN' : 'OUT', 
+                amount: roundMoney(Math.abs(Number(l.amount) || 0)), 
+                category: '往來帳', 
+                desc: `[行家] ${l.note}`, 
+                ref: l.partner, method: l.method || '', remark: l.refNo || '', 
+                rawDate: new Date(l.date).getTime() 
+            });
         });
-
         // 員工代墊還款
         staffLedgers.forEach((l: any) => {
             if (l.type === 'receivable') { 
@@ -1540,65 +1555,75 @@ export default function FinanceModule({ inventory, settings, setEditingVehicle, 
                         </div>
                     </div>
 
-                    {/* 流水帳表格 */}
-                    <div className="flex-1 [.is-iphone-duo_&]:min-h-[300px] w-full overflow-x-auto bg-white relative scrollbar-thin scrollbar-thumb-slate-300 pb-2">
-                        <table className="w-full min-w-[1200px] text-left text-sm border-collapse whitespace-nowrap">
+                    {/* 流水帳表格 (自適應寬度，免左右滾動) */}
+                    <div className="flex-1 [.is-iphone-duo_&]:min-h-[300px] w-full overflow-y-auto overflow-x-hidden bg-white relative scrollbar-thin scrollbar-thumb-slate-300">
+                        <table className="w-full table-fixed text-left text-xs border-collapse">
                             <thead className="bg-slate-100 text-slate-600 sticky top-0 z-10 shadow-sm">
                                 <tr>
-                                    <th className="p-3 pl-6 w-12 text-center"><CheckSquare size={16} className="text-slate-400 inline"/></th>
-                                    <th className="p-3 w-28">日期</th>
-                                    <th className="p-3 w-40">會計類別</th>
-                                    <th className="p-3 w-32">對象 / 車牌</th>
-                                    <th className="p-3 max-w-xs">摘要</th>
-                                    <th className="p-3 w-28">支付方式</th>
-                                    <th className="p-3 max-w-xs">財務備註</th>
-                                    <th className="p-3 text-right text-emerald-700">收入 (IN)</th>
-                                    <th className="p-3 text-right text-red-700">支出 (OUT)</th>
-                                    <th className="p-3 pr-6 text-center w-24">操作</th>
+                                    <th className="py-2.5 pl-3 pr-1 w-8 text-center"><CheckSquare size={14} className="text-slate-400 inline"/></th>
+                                    <th className="py-2.5 px-1.5 w-[82px]">日期</th>
+                                    <th className="py-2.5 px-1.5 w-[84px]">類別</th>
+                                    <th className="py-2.5 px-1.5 w-[86px]">對象/車牌</th>
+                                    <th className="py-2.5 px-1.5">摘要</th>
+                                    <th className="py-2.5 px-1.5 w-[110px]">方式 / 備註</th>
+                                    <th className="py-2.5 px-1.5 w-[96px] text-right text-emerald-700">收入 (IN)</th>
+                                    <th className="py-2.5 px-1.5 w-[96px] text-right text-red-700">支出 (OUT)</th>
+                                    <th className="py-2.5 pl-1 pr-3 w-[54px] text-center">操作</th>
                                 </tr>
                             </thead>
                             <tbody className="divide-y divide-slate-100">
-                                {filteredAccLedger.map((l: any, idx: number) => (
-                                    <tr key={idx} className="hover:bg-emerald-50/30 transition-colors group">
-                                        <td className="p-3 pl-6 text-center">
-                                            <input type="checkbox" className="w-4 h-4 accent-emerald-500 cursor-pointer" onChange={(e) => {
-                                                const row = e.target.closest('tr');
-                                                if(e.target.checked) row?.classList.add('opacity-40', 'bg-slate-50');
-                                                else row?.classList.remove('opacity-40', 'bg-slate-50');
-                                            }} title="對帳用"/>
-                                        </td>
-                                        <td className="p-3 font-mono text-slate-500 text-xs">{l.date}</td>
-                                        <td className="p-3">
-                                            <span className={`px-2 py-1 rounded text-[10px] font-bold border ${l.category.includes('營業收入') ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : l.category.includes('進貨成本') ? 'bg-red-50 text-red-700 border-red-200' : l.category.includes('營運開支') ? 'bg-orange-50 text-orange-700 border-orange-200' : 'bg-slate-100 text-slate-700 border-slate-200'}`}>
-                                                {l.category}
-                                            </span>
-                                        </td>
-                                        <td className="p-3 font-bold text-slate-700">{l.ref}</td>
-                                        <td className="p-3 text-slate-600 truncate max-w-xs" title={l.desc}>{l.desc}</td>
-                                        <td className="p-3">
-                                            {l.method ? <span className="bg-slate-100 text-slate-600 px-2 py-1 rounded text-[10px] font-bold border border-slate-200">{l.method}</span> : <span className="text-slate-300">-</span>}
-                                        </td>
-                                        <td className="p-3 text-slate-500 text-xs truncate max-w-xs" title={l.remark}>{l.remark || '-'}</td>
-                                        <td className="p-3 text-right font-mono font-bold text-emerald-600 bg-emerald-50/10">
-                                            {l.type === 'IN' ? formatCurrency(l.amount) : ''}
-                                        </td>
-                                        <td className="p-3 text-right font-mono font-bold text-red-600 bg-red-50/10">
-                                            {l.type === 'OUT' ? formatCurrency(l.amount) : ''}
-                                        </td>
-                                        <td className="p-3 pr-6 text-center flex items-center justify-center gap-1.5 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
-                                            <button onClick={() => handleGlobalEdit(l)} className="text-slate-300 hover:text-blue-500 hover:bg-blue-50 p-1.5 rounded transition-colors" title="編輯金額與摘要"><Edit size={16}/></button>
-                                            <button onClick={() => handleGlobalDelete(l)} className="text-slate-300 hover:text-red-500 hover:bg-red-50 p-1.5 rounded transition-colors" title="刪除紀錄"><Trash2 size={16}/></button>
-                                        </td>
-                                    </tr>
-                                ))}
-                                {filteredAccLedger.length === 0 && <tr><td colSpan={10} className="p-12 text-center text-slate-400">目前沒有符合條件的紀錄</td></tr>}
+                                {filteredAccLedger.map((l: any, idx: number) => {
+                                    // 精簡類別顯示名稱，避免撐寬表格
+                                    const shortCat = (l.category || '').split(' (')[0];
+                                    return (
+                                        <tr key={idx} className="hover:bg-emerald-50/30 transition-colors group">
+                                            <td className="py-2 pl-3 pr-1 text-center">
+                                                <input type="checkbox" className="w-3.5 h-3.5 accent-emerald-500 cursor-pointer" onChange={(e) => {
+                                                    const row = e.target.closest('tr');
+                                                    if(e.target.checked) row?.classList.add('opacity-40', 'bg-slate-50');
+                                                    else row?.classList.remove('opacity-40', 'bg-slate-50');
+                                                }} title="對帳用"/>
+                                            </td>
+                                            <td className="py-2 px-1.5 font-mono text-slate-500 text-[11px] whitespace-nowrap">{l.date}</td>
+                                            <td className="py-2 px-1.5">
+                                                <span className={`inline-block px-1.5 py-0.5 rounded text-[10px] font-bold border truncate max-w-full ${l.category.includes('營業收入') ? 'bg-emerald-50 text-emerald-700 border-emerald-200' : l.category.includes('進貨成本') ? 'bg-red-50 text-red-700 border-red-200' : l.category.includes('營運開支') ? 'bg-orange-50 text-orange-700 border-orange-200' : 'bg-slate-100 text-slate-700 border-slate-200'}`} title={l.category}>
+                                                    {shortCat}
+                                                </span>
+                                            </td>
+                                            <td className="py-2 px-1.5 font-bold text-slate-700 truncate" title={l.ref}>{l.ref}</td>
+                                            <td className="py-2 px-1.5 text-slate-600 truncate" title={l.desc}>{l.desc}</td>
+                                            <td className="py-2 px-1.5">
+                                                <div className="flex flex-col min-w-0">
+                                                    {l.method ? <span className="bg-slate-100 text-slate-600 px-1.5 py-0.5 rounded text-[10px] font-bold border border-slate-200 w-fit leading-tight">{l.method}</span> : null}
+                                                    {l.remark && <span className="text-slate-400 text-[10px] truncate mt-0.5" title={l.remark}>{l.remark}</span>}
+                                                </div>
+                                            </td>
+                                            <td className="py-2 px-1.5 text-right font-mono font-bold text-emerald-600 bg-emerald-50/10 whitespace-nowrap">
+                                                {l.type === 'IN' ? formatCurrency(l.amount) : ''}
+                                            </td>
+                                            <td className="py-2 px-1.5 text-right font-mono font-bold text-red-600 bg-red-50/10 whitespace-nowrap">
+                                                {l.type === 'OUT' ? formatCurrency(l.amount) : ''}
+                                            </td>
+                                            <td className="py-2 pl-1 pr-3 text-center">
+                                                <div className="flex items-center justify-center gap-0.5 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
+                                                    <button onClick={() => handleGlobalEdit(l)} className="text-slate-400 hover:text-blue-500 hover:bg-blue-50 p-1 rounded transition-colors" title="編輯"><Edit size={13}/></button>
+                                                    <button onClick={() => handleGlobalDelete(l)} className="text-slate-400 hover:text-red-500 hover:bg-red-50 p-1 rounded transition-colors" title="刪除"><Trash2 size={13}/></button>
+                                                </div>
+                                            </td>
+                                        </tr>
+                                    );
+                                })}
+                                {filteredAccLedger.length === 0 && <tr><td colSpan={9} className="p-12 text-center text-slate-400">目前沒有符合條件的紀錄</td></tr>}
                             </tbody>
                             <tfoot className="sticky bottom-0 bg-slate-50 font-bold border-t-2 border-slate-300 shadow-[0_-5px_15px_rgba(0,0,0,0.05)]">
                                 <tr>
-                                    <td colSpan={7} className="p-3 text-right text-slate-500 uppercase tracking-widest">目前顯示區間總計:</td>
-                                    <td className="p-3 text-right text-base font-black font-mono text-emerald-600">{formatCurrency(filteredTotalIn)}</td>
-                                    <td className="p-3 text-right text-base font-black font-mono text-red-600">{formatCurrency(filteredTotalOut)}</td>
-                                    <td className="p-3 pr-6"></td>
+                                    <td colSpan={6} className="py-2.5 px-3 text-right text-slate-600 text-xs">
+                                        區間淨現金流: <span className={`font-mono font-black ml-1 mr-4 ${filteredTotalIn - filteredTotalOut >= 0 ? 'text-blue-700' : 'text-orange-600'}`}>{formatCurrency(roundMoney(filteredTotalIn - filteredTotalOut))}</span>
+                                        <span className="text-slate-400 uppercase tracking-wider">總計:</span>
+                                    </td>
+                                    <td className="py-2.5 px-1.5 text-right text-xs font-black font-mono text-emerald-600 whitespace-nowrap">{formatCurrency(filteredTotalIn)}</td>
+                                    <td className="py-2.5 px-1.5 text-right text-xs font-black font-mono text-red-600 whitespace-nowrap">{formatCurrency(filteredTotalOut)}</td>
+                                    <td className="py-2.5 pr-3"></td>
                                 </tr>
                             </tfoot>
                         </table>
