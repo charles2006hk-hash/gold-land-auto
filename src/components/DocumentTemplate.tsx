@@ -4,11 +4,11 @@
 import React from 'react';
 import { Check } from 'lucide-react';
 
-const formatCurrency = (amount: number) =>
-    new Intl.NumberFormat('zh-HK', { style: 'currency', currency: 'HKD', maximumFractionDigits: 0 }).format(amount || 0);
+// ★ 財務精度保護：防止 IEEE-754 浮點數運算誤差 (精確至小數點後兩位)
+const roundCurrency = (num: number) => Math.round(((num || 0) + Number.EPSILON) * 100) / 100;
 
-// 防止浮點數運算誤差 (精確至小數點後兩位)
-const roundCurrency = (num: number) => Math.round((num + Number.EPSILON) * 100) / 100;
+const formatCurrency = (amount: number) =>
+    new Intl.NumberFormat('zh-HK', { style: 'currency', currency: 'HKD', maximumFractionDigits: 0 }).format(roundCurrency(amount || 0));
 
 export const CompanyStamp = ({ nameEn, nameCh }: { nameEn: string, nameCh: string }) => (
     <div className="w-[45mm] h-[28mm] flex items-center justify-center relative select-none mix-blend-multiply transform -rotate-6 opacity-90" style={{ color: '#1e3a8a' }}>
@@ -56,10 +56,12 @@ export default function DocumentTemplate({ previewDoc, selectedVehicle, docType,
     const authPayeeId = (activeVehicle as any).authPayeeId;
     const showPurchaseGuarantees = (activeVehicle as any).showPurchaseGuarantees !== false;
     const showSalesGuarantees = (activeVehicle as any).showSalesGuarantees !== false;
+    const showStampAndSig = (activeVehicle as any).showStampAndSig !== false;
+
+    // ★ 寄賣合約專屬參數（預設最短 3 個月、可選擇豁免保養維護與停泊相關費用）
     const showConsignmentTerms = (activeVehicle as any).showConsignmentTerms !== false;
     const consignmentMonths = (activeVehicle as any).consignmentMonths || '3';
     const waiveConsignmentFees = (activeVehicle as any).waiveConsignmentFees !== false;
-    const showStampAndSig = (activeVehicle as any).showStampAndSig !== false;
     
     const docDateVal = (activeVehicle as any).docDate || (activeVehicle as any).formData?.docDate;
     let today = new Date().toLocaleDateString('en-GB');
@@ -235,7 +237,7 @@ export default function DocumentTemplate({ previewDoc, selectedVehicle, docType,
                     <div className="text-right flex-shrink-0 pl-2">
                         <div className="text-base font-black text-slate-800 uppercase tracking-widest border-b-2 border-slate-800 inline-block mb-1">{docTitleEn}</div>
                         <div className="text-[10px] font-bold text-slate-600 tracking-[0.3em] text-center">{docTitleCh}</div>
-                        <div className="mt-1 text-[9px] font-mono">NO: {activeType === 'sales_contract' ? 'SAL' : isSalesInvoice ? 'INV' : isServiceInvoice ? 'SRV' : isQuotation ? 'QUO' : 'DOC'}-{today.replace(/\//g, '')}-{displayId}</div>
+                        <div className="mt-1 text-[9px] font-mono">NO: {activeType === 'sales_contract' ? 'SAL' : isConsignment ? 'CON' : isPurchase ? 'PUR' : isSalesInvoice ? 'INV' : isServiceInvoice ? 'SRV' : isQuotation ? 'QUO' : 'DOC'}-{today.replace(/\//g, '')}-{displayId}</div>
                         <div className="text-[9px] font-mono font-bold text-blue-800 uppercase">DATE: {today}</div>
                     </div>
                 </div>
@@ -312,11 +314,11 @@ export default function DocumentTemplate({ previewDoc, selectedVehicle, docType,
                             <div className="bg-slate-800 text-white text-[9px] font-bold px-2 py-0.5 uppercase mb-0.5">{partPaymentLabel}</div>
                             <table className="w-full text-[9px] border-collapse border border-slate-300">
                                 <tbody>
-                                    <tr><td className="border p-1 font-bold w-1/2">{((activeVehicle as any).orderType === 'Overseas' && orderFeesTotal > 0) ? 'Overseas & Local Charges (海外與本地總費用)' : 'Vehicle Price (車價)'}</td><td className="border p-1 text-right font-mono font-bold text-[10px]">{formatCurrency(basePrice)}</td></tr>
+                                    <tr><td className="border p-1 font-bold w-1/2">{((activeVehicle as any).orderType === 'Overseas' && orderFeesTotal > 0) ? 'Overseas & Local Charges (海外與本地總費用)' : isConsignment ? 'Agreed Net Payout (委託實收淨價)' : 'Vehicle Price (車價)'}</td><td className="border p-1 text-right font-mono font-bold text-[10px]">{formatCurrency(basePrice)}</td></tr>
                                     {itemsToRender.map((item: any, i: number) => (
                                         <tr key={i} className="border-b"><td className="border p-1 text-slate-600 pl-4">+ {item.desc} {item.isFree ? <span className="font-bold text-slate-400">(贈送 F.O.C.)</span> : ''}</td><td className="border p-1 text-right font-mono">{item.isFree ? <span className="line-through text-slate-400">{formatCurrency(item.amount)}</span> : formatCurrency(item.amount)}</td></tr>
                                     ))}
-                                    {/* ★ 新增：VIP 專屬折扣列 */}
+                                    {/* ★ VIP 專屬折扣列 */}
                                     {vipDiscount > 0 && (
                                         <tr className="border-b text-amber-700 bg-amber-50/40">
                                             <td className="border p-1 font-bold pl-4">Less: VIP Discount (VIP 專屬折扣)</td>
@@ -490,7 +492,7 @@ export default function DocumentTemplate({ previewDoc, selectedVehicle, docType,
                                             {itemsToRender.map((item: any, i: number) => (
                                                 <tr key={i} className="border-b"><td className="p-1 font-medium text-slate-600 pl-4">+ {item.desc} {item.isFree ? <span className="font-bold text-slate-400">(贈送 F.O.C.)</span> : ''}</td><td className="p-1 text-right font-mono">{item.isFree ? <span className="line-through text-slate-400">{formatCurrency(item.amount)}</span> : formatCurrency(item.amount)}</td></tr>
                                             ))}
-                                            {/* ★ 新增：VIP 專屬折扣列 */}
+                                            {/* ★ VIP 專屬折扣列 */}
                                             {vipDiscount > 0 && (
                                                 <tr className="border-b text-amber-700 bg-amber-50/40">
                                                     <td className="p-1 font-bold pl-4">Less: VIP Discount (VIP 專屬折扣)</td>
@@ -540,8 +542,8 @@ export default function DocumentTemplate({ previewDoc, selectedVehicle, docType,
                         ) : (
                             <>
                                 {/* ★ 合約條款自動連動折後總價與 VIP 折扣說明 */}
-                                <p>I, <b>{curCustomer.name || '___________'}</b>, agree to <b>{isPurchase ? 'sell' : isConsignment ? 'consign' : 'purchase'}</b> the vehicle {isPurchase || isConsignment ? 'to' : 'from'} <b>{companyEn}</b> at HKD <b>{formatCurrency(netTotalPrice)}</b> (Total{vipDiscount > 0 ? `, after VIP Discount of ${formatCurrency(vipDiscount)}` : ''}) on <b>{soldDate}</b> at <b>{handoverTime}</b>. Responsibilities for traffic contraventions transfer at this time.<br/>
-                                本人 <b>{curCustomer.name || '___________'}</b> 同意以總價金 <b>{formatCurrency(netTotalPrice)}</b>{vipDiscount > 0 ? `（已扣除 VIP 折扣 ${formatCurrency(vipDiscount)}）` : ''} {isPurchase ? '將上述車輛售予' : isConsignment ? '將上述車輛委託寄賣予' : '向'} <b>{companyCh}</b> {isPurchase || isConsignment ? '' : '購買上述車輛'}，交車時間為 <b>{soldDate} {handoverTime}</b>。此時間點前後之交通違例及法律責任概由相應方負責。</p>
+                                <p>I, <b>{curCustomer.name || '___________'}</b>, agree to <b>{isPurchase ? 'sell' : isConsignment ? 'consign' : 'purchase'}</b> the vehicle {isPurchase || isConsignment ? 'to' : 'from'} <b>{companyEn}</b> at HKD <b>{formatCurrency(netTotalPrice)}</b> ({isConsignment ? 'Agreed Net Payout' : 'Total'}{vipDiscount > 0 ? `, after VIP Discount of ${formatCurrency(vipDiscount)}` : ''}) on <b>{soldDate}</b> at <b>{handoverTime}</b>. Responsibilities for traffic contraventions transfer at this time.<br/>
+                                本人 <b>{curCustomer.name || '___________'}</b> 同意以{isConsignment ? '約定實收淨價' : '總價金'} <b>{formatCurrency(netTotalPrice)}</b>{vipDiscount > 0 ? `（已扣除 VIP 折扣 ${formatCurrency(vipDiscount)}）` : ''} {isPurchase ? '將上述車輛售予' : isConsignment ? '將上述車輛委託寄賣予' : '向'} <b>{companyCh}</b> {isPurchase || isConsignment ? '' : '購買上述車輛'}，交車時間為 <b>{soldDate} {handoverTime}</b>。此時間點前後之交通違例及法律責任概由相應方負責。</p>
                                 
                                 {activeType === 'purchase_contract' && showPurchaseGuarantees && (
                                     <div className="mt-1.5 pt-1.5 border-t border-slate-300">
@@ -569,6 +571,7 @@ export default function DocumentTemplate({ previewDoc, selectedVehicle, docType,
                                     </div>
                                 )}
 
+                                {/* ★ 新增：委託寄賣合約專屬保障條款 */}
                                 {activeType === 'consignment_contract' && showConsignmentTerms && (
                                     <div className="mt-1.5 pt-1.5 border-t border-slate-300">
                                         <p className="font-bold mb-0.5 text-slate-800">Consignment Terms & Conditions 委託寄賣條款：</p>
@@ -584,7 +587,7 @@ export default function DocumentTemplate({ previewDoc, selectedVehicle, docType,
                                             <li>
                                                 {waiveConsignmentFees ? (
                                                     <>
-                                                        <b>Storage, Maintenance & Related Fees (Waived):</b> Subject to completion of the minimum consignment period, the Company agrees to <b>waive</b> standard showroom storage, basic detailing, routine maintenance check, and marketing fees. Major mechanical repairs or statutory renewals require prior approval and remain at the Owner's expense.<br/>
+                                                        <b>Storage, Maintenance & Related Fees (Waived):</b> Subject to completion of the minimum consignment period, the Company agrees to <b>waive</b> standard showroom storage, basic detailing, routine maintenance check, and marketing fees. Major mechanical repairs or statutory renewals require prior approval and remain at the Owner&apos;s expense.<br/>
                                                         <span className="text-slate-700"><b>保養維護及相關費用（已獲豁免）：</b>在完成最短寄賣期之前提下，本公司同意<b>豁免</b>寄賣期內之展廳停泊、基本美容、日常保養檢查及廣告宣傳費用；惟重大維修、牌費及驗車等法定開支仍須經委託方同意並由委託方承擔。</span>
                                                     </>
                                                 ) : (
