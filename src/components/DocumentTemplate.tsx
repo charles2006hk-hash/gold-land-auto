@@ -56,6 +56,9 @@ export default function DocumentTemplate({ previewDoc, selectedVehicle, docType,
     const authPayeeId = (activeVehicle as any).authPayeeId;
     const showPurchaseGuarantees = (activeVehicle as any).showPurchaseGuarantees !== false;
     const showSalesGuarantees = (activeVehicle as any).showSalesGuarantees !== false;
+    const showConsignmentTerms = (activeVehicle as any).showConsignmentTerms !== false;
+    const consignmentMonths = (activeVehicle as any).consignmentMonths || '3';
+    const waiveConsignmentFees = (activeVehicle as any).waiveConsignmentFees !== false;
     const showStampAndSig = (activeVehicle as any).showStampAndSig !== false;
     
     const docDateVal = (activeVehicle as any).docDate || (activeVehicle as any).formData?.docDate;
@@ -562,6 +565,47 @@ export default function DocumentTemplate({ previewDoc, selectedVehicle, docType,
                                             {((activeVehicle as any).orderType === 'Overseas' || (activeVehicle as any).orderType === 'Local') && (
                                                 <li><b>Vehicle Order & ETA:</b> For ordered vehicles, the Estimated Time of Arrival (ETA) is indicative. Delays caused by shipping, customs, or factors beyond the Seller's control shall not entitle the Buyer to cancel the order or demand a refund. <br/><span className="text-slate-700"><b>訂購車輛特別條款：</b>針對非現貨之訂購車輛，預計到港時間 (ETA) 僅供參考。因船期、海關或非賣方所能控制之因素導致的延誤，買方無權藉此要求取消訂單或退還訂金。</span></li>
                                             )}
+                                        </ol>
+                                    </div>
+                                )}
+
+                                {activeType === 'consignment_contract' && showConsignmentTerms && (
+                                    <div className="mt-1.5 pt-1.5 border-t border-slate-300">
+                                        <p className="font-bold mb-0.5 text-slate-800">Consignment Terms & Conditions 委託寄賣條款：</p>
+                                        <ol className="list-decimal pl-4 space-y-0.5 text-[7px] leading-tight">
+                                            <li>
+                                                <b>Exclusive Consignment Period ({consignmentMonths} Months Min.):</b> The Owner grants {companyEn} the exclusive right to market and sell the Vehicle for a minimum period of <b>{consignmentMonths} months</b> from the date hereof. Should the Owner withdraw the Vehicle early or sell it privately during this period, any fee waiver shall be revoked and the Owner shall reimburse all incurred storage, detailing, marketing, and administrative costs.<br/>
+                                                <span className="text-slate-700"><b>獨家寄賣期（最少 {consignmentMonths} 個月）：</b>委託方授予本公司由本合約日期起計最少 <b>{consignmentMonths} 個月</b>之獨家銷售代理權。若委託方於期內提前撤回車輛或私下交易，任何費用豁免將自動失效，委託方須全數補回已產生之停泊、美容、宣傳及行政費用。</span>
+                                            </li>
+                                            <li>
+                                                <b>Net Settlement & Pricing Authority:</b> The agreed price stated above represents the net amount payable to the Owner upon completion. The Company has full discretion on retail pricing; any excess achieved above the agreed net price shall belong solely to the Company as commission/profit without obligation to disclose the final sale price.<br/>
+                                                <span className="text-slate-700"><b>實收淨價及定價權：</b>上述車價為成交後委託方之實收淨價。本公司對外銷售擁有全權定價權，任何高於約定實收價之溢價全數歸本公司作佣金及利潤，無須向委託方披露最終成交價。</span>
+                                            </li>
+                                            <li>
+                                                {waiveConsignmentFees ? (
+                                                    <>
+                                                        <b>Storage, Maintenance & Related Fees (Waived):</b> Subject to completion of the minimum consignment period, the Company agrees to <b>waive</b> standard showroom storage, basic detailing, routine maintenance check, and marketing fees. Major mechanical repairs or statutory renewals require prior approval and remain at the Owner's expense.<br/>
+                                                        <span className="text-slate-700"><b>保養維護及相關費用（已獲豁免）：</b>在完成最短寄賣期之前提下，本公司同意<b>豁免</b>寄賣期內之展廳停泊、基本美容、日常保養檢查及廣告宣傳費用；惟重大維修、牌費及驗車等法定開支仍須經委託方同意並由委託方承擔。</span>
+                                                    </>
+                                                ) : (
+                                                    <>
+                                                        <b>Storage, Maintenance & Related Fees:</b> All showroom storage, routine maintenance, repair, detailing, inspection, and licensing costs incurred during the consignment period shall be borne by the Owner and may be deducted from the final sale proceeds.<br/>
+                                                        <span className="text-slate-700"><b>保養維護及相關費用：</b>寄賣期內所產生之停泊、保養維護、維修、美容、驗車及牌費等相關費用概由委託方承擔，本公司有權於最終成交款項中直接扣除。</span>
+                                                    </>
+                                                )}
+                                            </li>
+                                            <li>
+                                                <b>Title, Encumbrances & Condition Warranty:</b> The Owner warrants clear title, no major structural accident or flood damage, and valid licence/insurance throughout consignment. Where outstanding finance exists, the Owner authorizes the Company to settle the redemption balance directly from the sale proceeds.<br/>
+                                                <span className="text-slate-700"><b>產權及車況保證：</b>委託方保證擁有車輛合法業權、從未涉及結構大撞或水浸，並於寄賣期內維持有效牌費及保險。如車輛仍有未清還之財務按揭，委託方授權本公司從成交款項中直接代為贖會。</span>
+                                            </li>
+                                            <li>
+                                                <b>Marketing, Test Drive & Risk Disclaimer:</b> The Owner authorizes the Company to display, photograph, advertise, and conduct accompanied test drives/inspections. While exercising reasonable care, the Company shall not be liable for natural wear and tear, battery drain, mechanical failure, or force majeure.<br/>
+                                                <span className="text-slate-700"><b>展示試車授權及免責：</b>委託方授權本公司展示、拍攝宣傳及在職員陪同下進行試車或驗車。本公司將盡合理保管義務，惟對自然損耗、電池虧電、機件故障或不可抗力所致之損失概不負責。</span>
+                                            </li>
+                                            <li>
+                                                <b>Settlement Terms:</b> Net proceeds shall be settled to the Owner within 7 working days after the Company receives full cleared funds from the buyer and ownership transfer is completed.<br/>
+                                                <span className="text-slate-700"><b>結算條款：</b>本公司將於收妥買方全部兌現款項並完成過戶手續後 7 個工作天內，向委託方結算上述實收車款。</span>
+                                            </li>
                                         </ol>
                                     </div>
                                 )}
