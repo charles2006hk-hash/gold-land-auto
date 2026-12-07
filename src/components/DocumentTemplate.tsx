@@ -112,11 +112,26 @@ export default function DocumentTemplate({ previewDoc, selectedVehicle, docType,
             Card: '信用卡',
             'Trade-in': '對數',
         };
+
+    
         const methodText = item.method ? `[${methodMap[item.method] || item.method}]` : '';
         const remarkText = item.remark || item.note ? ` - ${item.remark || item.note}` : '';
         return `${methodText}${remarkText}`;
     };
 
+    // ★ 自動從收款明細提取支付方式，避免落入舊預設值 Cheque
+    const receiptPaymentMethods = Array.from(
+        new Set(
+            depositItems
+                .filter((item: any) => Number(item.amount) > 0 || depositItems.length === 1)
+                .map((item: any) => item.method)
+                .filter(Boolean)
+        )
+    );
+    const displayPaymentMethod = receiptPaymentMethods.length > 0
+        ? receiptPaymentMethods.join(' / ')
+        : ((activeVehicle as any).paymentMethod || 'Cheque');
+    
     const numberToEnglishWords = (n: number) => {
         if (n === 0 || !n) return 'ZERO ONLY';
         const a = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN', 'SIXTEEN', 'SEVENTEEN', 'EIGHTEEN', 'NINETEEN'];
@@ -410,7 +425,7 @@ export default function DocumentTemplate({ previewDoc, selectedVehicle, docType,
                                         </div>
                                         <div className="flex items-center gap-2">
                                             <div className="text-[10px] text-slate-500 font-bold text-right">Payment Method<br/>交來</div>
-                                            <div className="border-b border-slate-400 pb-1 px-4 font-mono font-bold text-slate-800 min-w-[100px] text-center">{(activeVehicle as any).paymentMethod || 'Cheque'}</div>
+                                            <div className="border-b border-slate-400 pb-1 px-4 font-mono font-bold text-slate-800 min-w-[100px] text-center">{displayPaymentMethod}</div>
                                         </div>
                                     </div>
                                 </div>
