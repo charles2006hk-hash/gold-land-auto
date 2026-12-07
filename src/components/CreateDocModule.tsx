@@ -824,7 +824,7 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
             companyNameCh: formData.companyNameCh, 
             companyEmail: formData.companyEmail, 
             companyPhone: formData.companyPhone, 
-            paymentMethod: formData.paymentMethod 
+            paymentMethod: Array.from(new Set(depositItems.map((i: any) => i.method).filter(Boolean))).join(' / ') || formData.paymentMethod || 'Cheque'
         };
         
         const originalTitle = document.title;
@@ -909,6 +909,19 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
             return `${methodText}${remarkText}`;
         };
 
+        // ★ 自動從各筆收款明細彙整不重複的支付方式（相容單筆或多筆混合支付）
+        const receiptPaymentMethods = Array.from(
+            new Set(
+                depositItems
+                    .filter((item: any) => Number(item.amount) > 0 || depositItems.length === 1)
+                    .map((item: any) => item.method)
+                    .filter(Boolean)
+            )
+        );
+        const displayPaymentMethod = receiptPaymentMethods.length > 0 
+            ? receiptPaymentMethods.join(' / ') 
+            : (formData.paymentMethod || 'Cheque');
+        
         const numberToEnglishWords = (n: number) => {
             if (n === 0 || !n) return 'ZERO ONLY';
             const a = ['', 'ONE', 'TWO', 'THREE', 'FOUR', 'FIVE', 'SIX', 'SEVEN', 'EIGHT', 'NINE', 'TEN', 'ELEVEN', 'TWELVE', 'THIRTEEN', 'FOURTEEN', 'FIFTEEN', 'SIXTEEN', 'SEVENTEEN', 'EIGHTEEN', 'NINETEEN'];
@@ -1165,7 +1178,7 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
                                                     </div>
                                                     <div className="flex items-center gap-2">
                                                         <div className="text-[10px] text-slate-500 font-bold text-right">Payment Method<br/>交來</div>
-                                                        <div className="border-b border-slate-400 pb-1 px-4 font-mono font-bold text-slate-800 min-w-[100px] text-center">{formData.paymentMethod || 'Cheque'}</div>
+                                                        <div className="border-b border-slate-400 pb-1 px-4 font-mono font-bold text-slate-800 min-w-[100px] text-center">{displayPaymentMethod}</div>
                                                     </div>
                                                 </div>
                                             </div>
