@@ -81,11 +81,19 @@ const calcVehicleFinancials = (car: any) => {
     ? 0
     : Math.max(0, roundMoney(costPrice - acqPaid - acqOffset));
 
-  // 6. 未付維修與雜費成本（排除併入車價 Included 與已撤回車輛）
+ 
+  // 6. 未付維修與雜費成本 vs 已轉行家總帳成本
   const unpaidExpsAmt = car.status === 'Withdrawn' ? 0 : roundMoney(
     (car.expenses || []).reduce((sum: number, e: any) => {
       const isUnpaid = e.status === 'Unpaid' && !e.isIncludedInPrice && e.paymentMethod !== 'Included';
       return sum + (isUnpaid ? (Number(e.amount) || 0) : 0);
+    }, 0)
+  );
+  // ★ 新增：追蹤「已轉行家總帳 (Transferred)」的金額，避免儀表板與車輛內頁對不上
+  const transferredExpsAmt = car.status === 'Withdrawn' ? 0 : roundMoney(
+    (car.expenses || []).reduce((sum: number, e: any) => {
+      const isTransferred = e.status === 'Transferred' && !e.isIncludedInPrice && e.paymentMethod !== 'Included';
+      return sum + (isTransferred ? (Number(e.amount) || 0) : 0);
     }, 0)
   );
   const unpaidMaintCostAmt = car.status === 'Withdrawn' ? 0 : roundMoney(
@@ -103,7 +111,8 @@ const calcVehicleFinancials = (car: any) => {
     carReceivableBalance, // 對應「車款待收」
     pendingCbTotal,       // 對應「中港待收」
     acqPayableBalance,    // 對應「欠車價」
-    totalUnpaidCost       // 對應「未付成本」
+    totalUnpaidCost,      // 對應「未付成本」
+    transferredExpsAmt    // ★ 新增：對應「已轉總帳」
   };
 };
 
@@ -540,6 +549,28 @@ export default function DashboardModule({
                     badges.push(
                       <span key="bal" className="text-[10px] text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
                         <span className="mr-1 opacity-80 text-[8px] font-sans">車款待收</span><span className="font-mono">{formatCurrency(fin.carReceivableBalance)}</span>
+                      </span>
+                    );
+                  }
+                  // ★ 新增 1：顯示已轉入行家總帳的金額（解釋內頁的 2 萬差額）
+                  if (fin.transferredExpsAmt > 1) {
+                    badges.push(
+                      <span key="transferred" className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
+                        <span className="mr-1 opacity-80 text-[8px] font-sans">已轉總帳</span><span className="font-mono">{formatCurrency(fin.transferredExpsAmt)}</span>
+                      </span>
+                    );
+                  }
+                  // ★ 新增 2：若款項已全清，但狀態仍停在「已訂 Reserved」，明確提示切換為「已售」以完成歸檔
+                  if (
+                    car.status === 'Reserved' &&
+                    fin.carReceivableBalance <= 1 &&
+                    fin.acqPayableBalance <= 1 &&
+                    fin.totalUnpaidCost <= 1 &&
+                    fin.pendingCbTotal <= 1
+                  ) {
+                    badges.push(
+                      <span key="ready_sold" className="text-[9px] text-emerald-700 bg-emerald-100 border border-emerald-300 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-black shrink-0 animate-pulse">
+                        ✅ 款項已清 · 待轉已售
                       </span>
                     );
                   }
