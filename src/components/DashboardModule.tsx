@@ -14,9 +14,12 @@ import { Firestore, doc, updateDoc } from 'firebase/firestore';
 import SmartNewsTicker from '@/components/SmartNewsTicker';
 import SmartNotificationCenter from '@/components/SmartNotificationCenter';
 
-// --- 輔助格式化工具 ---
+// --- 財務精度與輔助格式化工具 ---
+// ★ 消除 JavaScript IEEE-754 浮點數加減誤差（精確至小數點後兩位）
+const roundMoney = (val: number) => Math.round(((val || 0) + Number.EPSILON) * 100) / 100;
+
 const formatCurrency = (amount: number) => 
-  new Intl.NumberFormat('zh-HK', { style: 'currency', currency: 'HKD', maximumFractionDigits: 0 }).format(amount || 0);
+  new Intl.NumberFormat('zh-HK', { style: 'currency', currency: 'HKD', maximumFractionDigits: 0 }).format(roundMoney(amount || 0));
 
 const getDaysRemaining = (targetDate?: string) => {
   if (!targetDate) return null;
@@ -27,31 +30,108 @@ const getDaysRemaining = (targetDate?: string) => {
   return Math.ceil(diffTime / (1000 * 60 * 60 * 24));
 };
 
+// ============================================================================
+// ★ 單車應收 / 應付統一計算引擎（與 VehicleFormModal.tsx 邏輯 100% 對齊）
+// ============================================================================
+const calcVehicleFinancials = (car: any) => {
+  const basePrice = roundMoney(Number(car.price) || 0);
+  const vipDiscount = roundMoney(Number(car.vipDiscount) || 0);
+  const netDisplayPrice = Math.max(0, roundMoney(basePrice - vipDiscount));
+
+  // 1. 對客附加收費（排除贈送項目 isFree）
+  const salesAddonsTotal = roundMoney(
+    (car.salesAddons || []).reduce((sum: number, a: any) => sum + (a.isFree ? 0 : (Number(a.amount) || 0)), 0)
+  );
+
+  // 2. 售後維修對客未收費
+  const unpaidMaintCharge = roundMoney(
+    (car.maintenanceRecords || []).reduce((sum: number, m: any) => sum + (m.chargeStatus !== 'Paid' ? (Number(m.charge) || 0) : 0), 0)
+  );
+
+  // 3. 車款已收總額（排除綁定中港代辦項目的專款，避免與中港待收重複抵扣）
+  const carPaymentsReceived = roundMoney(
+    (car.payments || [])
+      .filter((p: any) => !p.relatedTaskId)
+      .reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0)
+  );
+
+  // ★ 車款待收：僅在「已訂 Reserved」或「已售 Sold」時計算，並扣除 VIP 折扣
+  const isSoldOrReserved = car.status === 'Sold' || car.status === 'Reserved';
+  const totalCarReceivable = roundMoney(netDisplayPrice + salesAddonsTotal + unpaidMaintCharge);
+  const carReceivableBalance = isSoldOrReserved
+    ? Math.max(0, roundMoney(totalCarReceivable - carPaymentsReceived))
+    : 0;
+
+  // 4. 中港代辦待收款
+  const pendingCbTasks = (car.crossBorder?.tasks || []).filter(
+    (t: any) => (Number(t.fee) > 0) && !(car.payments || []).some((p: any) => p.relatedTaskId === t.id)
+  );
+  const pendingCbTotal = roundMoney(
+    pendingCbTasks.reduce((sum: number, t: any) => sum + (Number(t.fee) || 0), 0)
+  );
+
+  // 5. 進貨應付車價（欠車價）：costPrice 本身即為純買車本金，不可減去維修雜費 expenses
+  const costPrice = roundMoney(Number(car.costPrice) || 0);
+  const acqPaid = roundMoney(
+    (car.acquisition?.payments || []).reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0)
+  );
+  const acqOffset = roundMoney(Number(car.acquisition?.offsetAmount) || 0);
+  const isAcqSettled = car.status === 'Withdrawn' || car.acquisition?.paymentStatus === 'Paid';
+  const acqPayableBalance = isAcqSettled
+    ? 0
+    : Math.max(0, roundMoney(costPrice - acqPaid - acqOffset));
+
+  // 6. 未付維修與雜費成本（排除併入車價 Included 與已撤回車輛）
+  const unpaidExpsAmt = car.status === 'Withdrawn' ? 0 : roundMoney(
+    (car.expenses || []).reduce((sum: number, e: any) => {
+      const isUnpaid = e.status === 'Unpaid' && !e.isIncludedInPrice && e.paymentMethod !== 'Included';
+      return sum + (isUnpaid ? (Number(e.amount) || 0) : 0);
+    }, 0)
+  );
+  const unpaidMaintCostAmt = car.status === 'Withdrawn' ? 0 : roundMoney(
+    (car.maintenanceRecords || []).reduce((sum: number, m: any) => {
+      return sum + (m.costStatus === 'Unpaid' ? (Number(m.cost) || 0) : 0);
+    }, 0)
+  );
+  const totalUnpaidCost = roundMoney(unpaidExpsAmt + unpaidMaintCostAmt);
+
+  return {
+    basePrice,
+    vipDiscount,
+    netDisplayPrice,
+    carPaymentsReceived,
+    carReceivableBalance, // 對應「車款待收」
+    pendingCbTotal,       // 對應「中港待收」
+    acqPayableBalance,    // 對應「欠車價」
+    totalUnpaidCost       // 對應「未付成本」
+  };
+};
+
 // ★ 核心修復 1：iOS/折疊屏終極防塌陷 Hook
 // 旋轉螢幕時，瀏覽器的動畫會有 200-300ms 的過渡期。
 // 我們透過連續的三次觸發，強制瀏覽器在動畫結束後，重新計算正確的 100% 寬高與 Safe Area。
 function useViewportSync() {
   useEffect(() => {
     const syncViewport = () => {
-      // 透過設置微小的自定義變數強迫 DOM Reflow (重繪)
       const vh = window.innerHeight * 0.01;
       document.documentElement.style.setProperty('--vh', `${vh}px`);
-      // 強制喚醒 body 寬高重算
       document.body.style.minHeight = '100.01%';
       setTimeout(() => { document.body.style.minHeight = '100%'; }, 50);
     };
 
-    syncViewport();
-    window.addEventListener('resize', syncViewport);
-    window.addEventListener('orientationchange', () => {
+    const handleOrientationChange = () => {
       setTimeout(syncViewport, 10);
       setTimeout(syncViewport, 150);
-      setTimeout(syncViewport, 350); // 確保在 iOS 旋轉動畫完全結束後再算一次
-    });
+      setTimeout(syncViewport, 350);
+    };
+
+    syncViewport();
+    window.addEventListener('resize', syncViewport);
+    window.addEventListener('orientationchange', handleOrientationChange);
 
     return () => {
       window.removeEventListener('resize', syncViewport);
-      window.removeEventListener('orientationchange', syncViewport);
+      window.removeEventListener('orientationchange', handleOrientationChange);
     };
   }, []);
 }
@@ -177,7 +257,7 @@ export default function DashboardModule({
       if (dateStr && isRemind) {
         const days = getDaysRemaining(dateStr);
         if (days !== null && days <= 30) {
-          cbAlerts.push({ id: v.id + field, title: v.regMark || '未出牌', desc: label, date: dateStr, days, status: days < 0 ? 'expired' : 'soon', raw: v });
+          cbAlerts.push({ id: v.id + field, vehicleId: v.id, title: v.regMark || '未出牌', desc: label, date: dateStr, days, status: days < 0 ? 'expired' : 'soon', raw: v });
         }
       }
     });
@@ -215,7 +295,7 @@ export default function DashboardModule({
   const filteredDoc = combinedDocAlerts.filter((item: any) => !alertSearchLower || (item.title || '').toLowerCase().includes(alertSearchLower) || (item.desc || '').toLowerCase().includes(alertSearchLower));
 
   // ============================================================================
-  // 2. 雙欄車輛列表篩選與過濾
+  // 2. 雙欄車輛列表篩選與過濾（採用與卡片一致的 VIP 折扣與進貨本金邏輯）
   // ============================================================================
   const sortedList = [...inventory].sort((a, b) => (b.updatedAt?.seconds || 0) - (a.updatedAt?.seconds || 0));
 
@@ -223,20 +303,13 @@ export default function DashboardModule({
   const actionCars = sortedList.filter(c => {
     if (c.status === 'Reserved') return true;
     if (c.status === 'Sold') {
-      const received = (c.payments || []).reduce((acc: any, p: any) => acc + (Number(p.amount) || 0), 0);
-      const salesAddonsTotal = ((c as any).salesAddons || []).reduce((sum: number, a: any) => sum + (a.isFree ? 0 : (Number(a.amount) || 0)), 0);
-      const maintCharge = (c.maintenanceRecords || []).reduce((sum: number, m: any) => sum + (m.chargeStatus !== 'Paid' ? (Number(m.charge) || 0) : 0), 0);
-      const totalReceivable = (Number(c.price) || 0) + salesAddonsTotal + maintCharge;
-      const balance = totalReceivable - received;
-      const unpaidExps = (c.expenses || []).filter((e: any) => e.status === 'Unpaid').length;
-      const unpaidMaint = (c.maintenanceRecords || []).filter((m: any) => m.costStatus === 'Unpaid' && Number(m.cost) > 0).length;
-      const pendingCb = (c.crossBorder?.tasks || []).filter((t: any) => (Number(t.fee) > 0) && !(c.payments || []).some((p: any) => p.relatedTaskId === t.id)).length;
-      const totalExpenses = (c.expenses || []).reduce((sum: number, e: any) => sum + ((e.isIncludedInPrice || e.paymentMethod === 'Included') ? 0 : (Number(e.amount) || 0)), 0);
-      const baseAcqCost = (Number(c.costPrice) || 0) - totalExpenses;
-      const acqPaid = (c.acquisition?.payments || []).reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
-      const acqOffset = Number(c.acquisition?.offsetAmount || 0);
-      const acqBalance = baseAcqCost - acqPaid - acqOffset;
-      return balance > 1 || unpaidExps > 0 || unpaidMaint > 0 || pendingCb > 0 || acqBalance > 1;
+      const fin = calcVehicleFinancials(c);
+      return (
+        fin.carReceivableBalance > 1 ||
+        fin.totalUnpaidCost > 1 ||
+        fin.pendingCbTotal > 1 ||
+        fin.acqPayableBalance > 1
+      );
     }
     return false;
   });
@@ -322,16 +395,8 @@ export default function DashboardModule({
     };
 
     const logisticsBadge = getLogisticsBadge(car);
-    const received = (car.payments || []).reduce((acc: any, p: any) => acc + (Number(p.amount) || 0), 0);
-    const salesAddonsTotal = ((car as any).salesAddons || []).reduce((sum: number, a: any) => sum + (a.isFree ? 0 : (Number(a.amount) || 0)), 0);
-    const maintCharge = (car.maintenanceRecords || []).reduce((sum: number, m: any) => sum + (m.chargeStatus !== 'Paid' ? (Number(m.charge) || 0) : 0), 0);
-    const totalReceivable = (Number(car.price) || 0) + salesAddonsTotal + maintCharge;
-    const balance = totalReceivable - received;
-    const pendingCbTasks = (car.crossBorder?.tasks || []).filter((t: any) => (Number(t.fee) > 0) && !(car.payments || []).some((p: any) => p.relatedTaskId === t.id));
-    const pendingCbTotal = pendingCbTasks.reduce((sum: number, t: any) => sum + Number(t.fee), 0);
-    const unpaidExpsAmt = (car.expenses || []).reduce((sum: number, e: any) => sum + ((e.status === 'Unpaid' && !e.isIncludedInPrice && e.paymentMethod !== 'Included') ? (Number(e.amount) || 0) : 0), 0);
-    const unpaidMaintAmt = (car.maintenanceRecords || []).reduce((sum: number, m: any) => sum + (m.costStatus === 'Unpaid' ? (Number(m.cost) || 0) : 0), 0);
-    const totalUnpaidAmount = unpaidExpsAmt + unpaidMaintAmt;
+    // ★ 統一呼叫對齊後的單車財務計算引擎
+    const fin = calcVehicleFinancials(car);
 
     const baseThumbUrl = primaryImages[car.id] || (car.photos && car.photos.length > 0 ? car.photos[0] : null);
     const isOneForOne = (car as any).acquisition?.vendor?.includes('一換一');
@@ -418,42 +483,66 @@ export default function DashboardModule({
           </div>
 
           <div className="flex justify-between items-end w-full gap-2 border-t border-slate-50 pt-1.5 mt-auto">
-            <div className="font-black text-[15px] md:text-base text-slate-800 tracking-tight whitespace-nowrap leading-none pb-0.5 shrink-0">
-              {formatCurrency(car.price)}
+            <div className="flex items-baseline gap-1.5 whitespace-nowrap leading-none pb-0.5 shrink-0">
+              <span className="font-black text-[15px] md:text-base text-slate-800 tracking-tight">
+                {formatCurrency(fin.netDisplayPrice)}
+              </span>
+              {fin.vipDiscount > 0 && (
+                <span
+                  className="text-[8px] font-bold text-amber-700 bg-amber-50 border border-amber-200 px-1 py-[1px] rounded"
+                  title={`原價 ${formatCurrency(fin.basePrice)}，已扣 VIP 折扣 ${formatCurrency(fin.vipDiscount)}`}
+                >
+                  已扣VIP
+                </span>
+              )}
             </div>
             
             <div className="flex items-center justify-end min-w-0 overflow-x-auto scrollbar-hide flex-nowrap gap-1 pb-0.5 ml-auto">
                 {(() => {
                   const badges = [];
-                  if (received > 0 && balance > 0) badges.push(<span key="dep" className="text-[8px] text-emerald-600 bg-emerald-50 border border-emerald-200 px-1.5 py-[2px] rounded-[3px] leading-none font-bold shrink-0 whitespace-nowrap">有訂 / 部份已付</span>);
-                  if (logisticsBadge) badges.push(<span key="log" className={`text-[9px] px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm border whitespace-nowrap font-bold shrink-0 ${logisticsBadge.color}`}>{logisticsBadge.text}</span>);
+                  if (fin.carPaymentsReceived > 0 && fin.carReceivableBalance > 1) {
+                    badges.push(
+                      <span key="dep" className="text-[8px] text-emerald-600 bg-emerald-50 border border-emerald-200 px-1.5 py-[2px] rounded-[3px] leading-none font-bold shrink-0 whitespace-nowrap">
+                        有訂 / 部份已付
+                      </span>
+                    );
+                  }
+                  if (logisticsBadge) {
+                    badges.push(
+                      <span key="log" className={`text-[9px] px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm border whitespace-nowrap font-bold shrink-0 ${logisticsBadge.color}`}>
+                        {logisticsBadge.text}
+                      </span>
+                    );
+                  }
                   
-                  const totalExpenses = (car.expenses || []).reduce((sum: number, e: any) => sum + ((e.isIncludedInPrice || e.paymentMethod === 'Included') ? 0 : (Number(e.amount) || 0)), 0);
-                  const baseAcqCost = (car.costPrice || 0) - totalExpenses;
-                  const acqPaid = (car.acquisition?.payments || []).reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
-                  const acqOffset = Number(car.acquisition?.offsetAmount || 0);
-                  const acqBalance = baseAcqCost - acqPaid - acqOffset;
-                  
-                  if (acqBalance > 1) badges.push(
+                  if (fin.acqPayableBalance > 1) {
+                    badges.push(
                       <span key="acq" className="text-[9px] text-red-600 bg-red-50 border border-red-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
-                        欠車價 <span className="font-mono ml-1">{formatCurrency(acqBalance)}</span>
+                        欠車價 <span className="font-mono ml-1">{formatCurrency(fin.acqPayableBalance)}</span>
                       </span>
-                  );
-                  if (totalUnpaidAmount > 0) badges.push(
+                    );
+                  }
+                  if (fin.totalUnpaidCost > 1) {
+                    badges.push(
                       <span key="unpaid" className="text-[10px] text-orange-600 bg-orange-50 border border-orange-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
-                        <span className="mr-1 opacity-80 text-[8px] font-sans">未付成本</span><span className="font-mono">{formatCurrency(totalUnpaidAmount)}</span>
+                        <span className="mr-1 opacity-80 text-[8px] font-sans">未付成本</span><span className="font-mono">{formatCurrency(fin.totalUnpaidCost)}</span>
                       </span>
-                  );
-                  if (pendingCbTotal > 0) badges.push(
+                    );
+                  }
+                  if (fin.pendingCbTotal > 1) {
+                    badges.push(
                       <span key="cb" className="text-[10px] text-purple-600 bg-purple-50 border border-purple-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
-                        <span className="mr-1 opacity-80 text-[8px] font-sans">中港待收</span><span className="font-mono">{formatCurrency(pendingCbTotal)}</span>
+                        <span className="mr-1 opacity-80 text-[8px] font-sans">中港待收</span><span className="font-mono">{formatCurrency(fin.pendingCbTotal)}</span>
                       </span>
-                  );
-                  if (balance > 0) badges.push(
+                    );
+                  }
+                  if (fin.carReceivableBalance > 1) {
+                    badges.push(
                       <span key="bal" className="text-[10px] text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
-                        <span className="mr-1 opacity-80 text-[8px] font-sans">車款待收</span><span className="font-mono">{formatCurrency(balance)}</span>
+                        <span className="mr-1 opacity-80 text-[8px] font-sans">車款待收</span><span className="font-mono">{formatCurrency(fin.carReceivableBalance)}</span>
                       </span>
-                  );
+                    );
+                  }
                   return badges;
                 })()}
             </div>
@@ -594,7 +683,7 @@ export default function DashboardModule({
                     {filteredCb.map((item: any, idx: number) => (
                       <div 
                         key={idx} 
-                        onClick={() => { setActiveTab('cross_border'); setActiveCbVehicleId(item.id); }}
+                        onClick={() => { setActiveTab('cross_border'); setActiveCbVehicleId(item.vehicleId || item.raw?.id); }}
                         className={`flex justify-between items-center text-xs p-2 rounded cursor-pointer transition-colors border-l-2 ${
                           item.status === 'expired' 
                             ? 'bg-red-500/10 hover:bg-red-500/20 border-red-500' 
@@ -628,6 +717,7 @@ export default function DashboardModule({
                         key={idx}
                         onClick={() => {
                           if (item.source === 'vehicle') { setActiveTab('inventory'); setEditingVehicle(item.raw); }
+                          else if (item.source === 'ledger') { setActiveTab('company_ledger'); }
                           else { setActiveTab('database'); setEditingEntry(item.raw); setIsDbEditing(true); }
                         }}
                         className={`flex justify-between items-center text-xs p-2 rounded cursor-pointer transition-colors border-l-2 ${
