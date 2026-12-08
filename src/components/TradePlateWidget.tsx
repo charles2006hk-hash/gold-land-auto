@@ -8,7 +8,7 @@ import {
 } from 'firebase/firestore';
 import {
     Play, Square, Download, Edit, CarFront, Clock, CheckCircle,
-    Trash2, Calendar, X, MapPin, PlusCircle, History
+    Trash2, Calendar, X, MapPin, PlusCircle, History, Plus, CornerDownLeft, ArrowRight
 } from 'lucide-react';
 
 type TradePlateLog = {
@@ -20,12 +20,13 @@ type TradePlateLog = {
     remark: string;
     user: string;
     startLocation?: string;
+    waypoints?: string[]; // ★ 新增：途經地點陣列（支援多點行程）
     endLocation?: string;
-    isBackfilled?: boolean; // ★ 標記是否為事後補登紀錄
+    isBackfilled?: boolean;
     createdBy?: string;
 };
 
-// ★ 預設的授權使用人（建議日後移至系統設置或環境變數以避免硬編碼身份證號）
+// ★ 優先從環境變數讀取預設授權使用人，降低源碼暴露身份證號 (PII) 風險
 const DEFAULT_AUTHORIZED_USER = process.env.NEXT_PUBLIC_DEFAULT_TPLATE_USER || "YU FAT KEUNG Z603876(0)";
 const DEFAULT_START_LOCATION = "新界沙田翠湖花園停車場";
 
@@ -43,6 +44,9 @@ const toLocalTimeStr = (d: Date) => {
     return `${hr}:${min}`;
 };
 
+const formatHHmm = (d: Date) =>
+    `${String(d.getHours()).padStart(2, '0')}${String(d.getMinutes()).padStart(2, '0')}`;
+
 const extractDateObj = (ts: any): Date | null => {
     if (!ts) return null;
     if (typeof ts.toDate === 'function') return ts.toDate();
@@ -52,6 +56,18 @@ const extractDateObj = (ts: any): Date | null => {
     return isNaN(parsed.getTime()) ? null : parsed;
 };
 
+// ★ 將起點、途經點、終點組合成乾淨的有序站點陣列（自動過濾空白與連續重複站點）
+const buildRouteStops = (start?: string, waypoints?: string[], end?: string): string[] => {
+    const raw = [
+        (start || '').trim(),
+        ...((waypoints || []).map(w => (w || '').trim())),
+        (end || '').trim()
+    ].filter(Boolean);
+
+    // 過濾相鄰完全相同的地點（避免 A -> A 無效點對點）
+    return raw.filter((loc, idx) => idx === 0 || loc !== raw[idx - 1]);
+};
+
 export default function TradePlateWidget({ db, appId, staffId }: { db: any, appId: string, staffId: string }) {
     const [logs, setLogs] = useState<TradePlateLog[]>([]);
     const [activeLog, setActiveLog] = useState<TradePlateLog | null>(null);
@@ -59,9 +75,10 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
     const [editDate, setEditDate] = useState('');
     const [editStartTime, setEditStartTime] = useState('');
     const [editEndTime, setEditEndTime] = useState('');
+    const [editWaypoints, setEditWaypoints] = useState<string[]>([]);
     const [isExporting, setIsExporting] = useState(false);
 
-    // ★ 事後補登彈窗狀態
+    // 事後補登彈窗狀態
     const [isBackfillOpen, setIsBackfillOpen] = useState(false);
     const [isSavingBackfill, setIsSavingBackfill] = useState(false);
     const [backfillForm, setBackfillForm] = useState(() => ({
@@ -71,6 +88,7 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
         vehicle: '',
         remark: '',
         startLocation: DEFAULT_START_LOCATION,
+        waypoints: [] as string[],
         endLocation: '',
         user: DEFAULT_AUTHORIZED_USER
     }));
@@ -108,13 +126,14 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
         return () => unsubscribe();
     }, [db, appId]);
 
-    // 開啟編輯視窗時，同步帶入該筆紀錄的日期與起訖時間
+    // 開啟編輯視窗時，同步帶入日期、起訖時間與途經點
     const openEditModal = (log: TradePlateLog) => {
         const sd = extractDateObj(log.startTime) || new Date();
         const ed = extractDateObj(log.endTime);
         setEditDate(toLocalDateStr(sd));
         setEditStartTime(toLocalTimeStr(sd));
         setEditEndTime(ed ? toLocalTimeStr(ed) : '');
+        setEditWaypoints(Array.isArray(log.waypoints) ? [...log.waypoints] : []);
         setEditingLog(log);
     };
 
@@ -129,6 +148,7 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                 vehicle: '',
                 remark: '',
                 startLocation: DEFAULT_START_LOCATION,
+                waypoints: [],
                 endLocation: '',
                 user: DEFAULT_AUTHORIZED_USER,
                 isBackfilled: false,
@@ -155,7 +175,7 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
         }
     };
 
-    // ★ 新增：儲存事後補登紀錄（直接寫入為已歸還 returned，不影響當前借出狀態）
+    // 儲存事後補登紀錄
     const handleSaveBackfill = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!db || !appId) return;
@@ -167,7 +187,13 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
             return alert("⚠️ 請輸入有效的日期與起訖時間！");
         }
         if (endDt.getTime() <= startDt.getTime()) {
-            return alert("⚠️ 歸還時間必須晚於借出時間！（如跨日請分開登記或確認時間）");
+            return alert("⚠️ 歸還時間必須晚於借出時間！");
+        }
+
+        const cleanWaypoints = backfillForm.waypoints.map(w => w.trim()).filter(Boolean);
+        const stops = buildRouteStops(backfillForm.startLocation, cleanWaypoints, backfillForm.endLocation);
+        if (stops.length < 2) {
+            return alert("⚠️ 請至少填寫「起點」與「終點」（或途經點），以構成點對點路線！");
         }
 
         setIsSavingBackfill(true);
@@ -178,8 +204,9 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                 endTime: Timestamp.fromDate(endDt),
                 vehicle: backfillForm.vehicle.trim(),
                 remark: backfillForm.remark.trim(),
-                startLocation: backfillForm.startLocation.trim() || DEFAULT_START_LOCATION,
-                endLocation: backfillForm.endLocation.trim(),
+                startLocation: stops[0],
+                waypoints: stops.slice(1, -1),
+                endLocation: stops[stops.length - 1],
                 user: backfillForm.user.trim() || DEFAULT_AUTHORIZED_USER,
                 isBackfilled: true,
                 createdBy: staffId || '',
@@ -191,6 +218,7 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                 ...prev,
                 vehicle: '',
                 remark: '',
+                waypoints: [],
                 endLocation: ''
             }));
             alert("✅ 試車牌補打紀錄已成功儲存！");
@@ -202,16 +230,24 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
         }
     };
 
-    // 儲存編輯修改（支援同步修正日期與起訖時間）
+    // 儲存編輯修改（支援同步修正日期、起訖時間與途經點）
     const saveEdit = async (e: React.FormEvent) => {
         e.preventDefault();
         if (!editingLog) return;
 
+        const cleanWaypoints = editWaypoints.map(w => w.trim()).filter(Boolean);
+        const stops = buildRouteStops(editingLog.startLocation, cleanWaypoints, editingLog.endLocation);
+
+        if (editingLog.status === 'returned' && stops.length < 2) {
+            return alert("⚠️ 請至少填寫「起點」與「目的地（終點）」，以構成點對點路線！");
+        }
+
         const updates: any = {
             vehicle: (editingLog.vehicle || '').trim(),
             remark: (editingLog.remark || '').trim(),
-            startLocation: (editingLog.startLocation || '').trim(),
-            endLocation: (editingLog.endLocation || '').trim(),
+            startLocation: stops[0] || (editingLog.startLocation || '').trim(),
+            waypoints: stops.length > 2 ? stops.slice(1, -1) : [],
+            endLocation: stops.length >= 2 ? stops[stops.length - 1] : (editingLog.endLocation || '').trim(),
             user: (editingLog.user || DEFAULT_AUTHORIZED_USER).trim()
         };
 
@@ -246,7 +282,9 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
         }
     };
 
-    // ★ 智能 CSV 匯出引擎 (完美對齊運輸署 10 欄位格式，改用 Blob 防止特殊字元截斷)
+    // ============================================================================
+    // ★ 智能點對點 CSV 匯出引擎 (多途經點自動拆分為連續的 A->B, B->C, C->D 運輸署格式)
+    // ============================================================================
     const handleExportCSV = async () => {
         if (!exportStart || !exportEnd) return alert("請先選擇完整的日期區間！");
         setIsExporting(true);
@@ -270,32 +308,14 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                 return alert(`📅 ${exportStart} 至 ${exportEnd} 期間沒有任何打卡紀錄！`);
             }
 
-            // 第一行表頭 (含 UTF-8 BOM 防 Excel 中文亂碼)
+            // 第一行表頭 (含 UTF-8 BOM 防 Excel 中文亂碼，對齊運輸署 10 欄格式)
             let csvRows = "\uFEFF日期,時間,,地點,,使用目的,車輛詳情,,使用人,\n";
 
             exportData.forEach(log => {
-                // 1. 日期與時間處理（相容即時打卡與事後補登 Timestamp）
-                let dateStr = "";
-                let startTimeStr = "";
-                let endTimeStr = "";
-
                 const sd = extractDateObj(log.startTime);
                 const ed = extractDateObj(log.endTime);
 
-                if (sd) {
-                    dateStr = `${sd.getFullYear()}/${sd.getMonth() + 1}/${sd.getDate()}`;
-                    startTimeStr = `${String(sd.getHours()).padStart(2, '0')}${String(sd.getMinutes()).padStart(2, '0')}`;
-                }
-                if (ed) {
-                    endTimeStr = `${String(ed.getHours()).padStart(2, '0')}${String(ed.getMinutes()).padStart(2, '0')}`;
-                }
-
-                // 2. 地點與目的
-                const startLoc = `"${(log.startLocation || '').replace(/"/g, '""')}"`;
-                const endLoc = `"${(log.endLocation || '').replace(/"/g, '""')}"`;
-                const remark = `"${(log.remark || '').replace(/"/g, '""')}"`;
-
-                // 3. 智能拆解車輛 (例: "TOYOTA BK1335" -> 廠牌 "TOYOTA", 詳情 "PRIVATE CAR BK1335")
+                // 智能拆解車輛 (例: "TOYOTA BK1335" -> 廠牌 "TOYOTA", 詳情 "PRIVATE CAR BK1335")
                 let vehMake = '';
                 let vehDetails = '';
                 const vehParts = (log.vehicle || '').trim().split(/\s+/);
@@ -308,10 +328,10 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                 } else {
                     vehMake = (log.vehicle || '').toUpperCase();
                 }
-                vehMake = `"${vehMake.replace(/"/g, '""')}"`;
-                vehDetails = `"${vehDetails.replace(/"/g, '""')}"`;
+                const safeVehMake = `"${vehMake.replace(/"/g, '""')}"`;
+                const safeVehDetails = `"${vehDetails.replace(/"/g, '""')}"`;
 
-                // 4. 智能拆解使用人 (例: "YU FAT KEUNG Z603876(0)" -> 姓名 + 證件號碼)
+                // 智能拆解使用人 (例: "YU FAT KEUNG Z603876(0)" -> 姓名 + 證件號碼)
                 const rawUser = (log.user || DEFAULT_AUTHORIZED_USER).trim();
                 let userName = rawUser;
                 let userId = '';
@@ -323,11 +343,59 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                         userName = userParts.slice(0, -1).join(' ');
                     }
                 }
-                userName = `"${userName.replace(/"/g, '""')}"`;
-                userId = `"${userId.replace(/"/g, '""')}"`;
+                const safeUserName = `"${userName.replace(/"/g, '""')}"`;
+                const safeUserId = `"${userId.replace(/"/g, '""')}"`;
+                const safeRemark = `"${(log.remark || '').replace(/"/g, '""')}"`;
 
-                // 組合單行 10 欄數據
-                csvRows += `${dateStr},${startTimeStr},${endTimeStr},${startLoc},${endLoc},${remark},${vehMake},${vehDetails},${userName},${userId}\n`;
+                // ★ 點對點路線拆解：例如 [沙田, 九龍城, 石崗, 沙田] -> 拆成 3 段連續點對點
+                const stops = buildRouteStops(log.startLocation, log.waypoints, log.endLocation);
+                const legs: Array<{ from: string; to: string }> = [];
+
+                if (stops.length >= 2) {
+                    for (let i = 0; i < stops.length - 1; i++) {
+                        legs.push({ from: stops[i], to: stops[i + 1] });
+                    }
+                } else {
+                    legs.push({ from: stops[0] || log.startLocation || '', to: log.endLocation || '' });
+                }
+
+                const totalLegs = legs.length;
+                const startMs = sd ? sd.getTime() : null;
+                const endMs = ed ? ed.getTime() : null;
+
+                legs.forEach((leg, idx) => {
+                    let legDateStr = "";
+                    let legStartStr = "";
+                    let legEndStr = "";
+
+                    if (sd && startMs !== null) {
+                        if (endMs !== null && endMs > startMs && totalLegs > 1) {
+                            // 多段行程：將總耗時按段數精準均分並對齊至分鐘，確保段與段之間時間無縫接軌
+                            const durationMs = endMs - startMs;
+                            const segStartMs = Math.round((startMs + (durationMs * idx) / totalLegs) / 60000) * 60000;
+                            const segEndMs = idx === totalLegs - 1
+                                ? endMs
+                                : Math.round((startMs + (durationMs * (idx + 1)) / totalLegs) / 60000) * 60000;
+
+                            const segStartDate = new Date(segStartMs);
+                            const segEndDate = new Date(Math.max(segStartMs, segEndMs));
+
+                            legDateStr = `${segStartDate.getFullYear()}/${segStartDate.getMonth() + 1}/${segStartDate.getDate()}`;
+                            legStartStr = formatHHmm(segStartDate);
+                            legEndStr = formatHHmm(segEndDate);
+                        } else {
+                            // 單段行程（或尚未歸還）
+                            legDateStr = `${sd.getFullYear()}/${sd.getMonth() + 1}/${sd.getDate()}`;
+                            legStartStr = formatHHmm(sd);
+                            legEndStr = ed ? formatHHmm(ed) : "";
+                        }
+                    }
+
+                    const safeFrom = `"${leg.from.replace(/"/g, '""')}"`;
+                    const safeTo = `"${leg.to.replace(/"/g, '""')}"`;
+
+                    csvRows += `${legDateStr},${legStartStr},${legEndStr},${safeFrom},${safeTo},${safeRemark},${safeVehMake},${safeVehDetails},${safeUserName},${safeUserId}\n`;
+                });
             });
 
             const blob = new Blob([csvRows], { type: 'text/csv;charset=utf-8;' });
@@ -347,8 +415,51 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
         }
     };
 
-    // 常用用途快捷標籤
+    // ★ 一鍵補上「返回起點」的智能輔助（若目前有終點，先將原終點轉為途經點，再將終點設為起點）
+    const applyReturnToOrigin = (
+        startLoc: string,
+        waypoints: string[],
+        endLoc: string,
+        onUpdate: (nextWaypoints: string[], nextEnd: string) => void
+    ) => {
+        const origin = (startLoc || '').trim();
+        if (!origin) return alert("請先填寫「駛出地點 (起點)」！");
+        const curEnd = (endLoc || '').trim();
+        const nextWps = [...waypoints];
+        if (curEnd && curEnd !== origin) {
+            nextWps.push(curEnd);
+        }
+        onUpdate(nextWps, origin);
+    };
+
     const quickPurposeTags = ['客睇車（來回）', '驗車', '維修', '交收', '入油 / 洗車'];
+
+    // 預覽點對點拆分段數元件
+    const renderRoutePreview = (start?: string, waypoints?: string[], end?: string) => {
+        const stops = buildRouteStops(start, waypoints, end);
+        if (stops.length < 2) return null;
+        const legsCount = stops.length - 1;
+        return (
+            <div className="bg-slate-50 border border-slate-200 rounded-xl p-2.5 text-[11px] text-slate-600 space-y-1">
+                <div className="flex items-center justify-between">
+                    <span className="font-bold text-slate-500">📊 運輸署點對點輸出預覽</span>
+                    <span className="bg-indigo-100 text-indigo-700 font-bold px-2 py-0.5 rounded-full text-[10px]">
+                        自動拆分為 {legsCount} 段紀錄
+                    </span>
+                </div>
+                <div className="flex flex-wrap items-center gap-1 font-bold text-slate-700 pt-0.5">
+                    {stops.map((stop, idx) => (
+                        <React.Fragment key={idx}>
+                            <span className="bg-white px-2 py-0.5 rounded border border-slate-200 truncate max-w-[140px]">
+                                {stop}
+                            </span>
+                            {idx < stops.length - 1 && <ArrowRight size={12} className="text-indigo-500 flex-shrink-0" />}
+                        </React.Fragment>
+                    ))}
+                </div>
+            </div>
+        );
+    };
 
     return (
         <div className="bg-white p-4 md:p-6 flex flex-col md:flex-row gap-5 flex-none relative overflow-hidden h-full min-h-[420px]">
@@ -393,7 +504,7 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                     </div>
                 )}
 
-                {/* ★ 新增：事後補打按鈕 */}
+                {/* 事後補打按鈕 */}
                 <div className="w-full pt-3 mt-3 border-t border-slate-200/80">
                     <button
                         type="button"
@@ -450,6 +561,7 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                         const dateDisplay = sd ? `${sd.getMonth() + 1}/${sd.getDate()}` : '';
                         const startDisplay = sd ? sd.toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' }) : '';
                         const endDisplay = ed ? ed.toLocaleTimeString('zh-HK', { hour: '2-digit', minute: '2-digit' }) : '';
+                        const stops = buildRouteStops(log.startLocation, log.waypoints, log.endLocation);
 
                         return (
                             <div key={log.id} className="flex justify-between items-center bg-white p-3 rounded-xl border border-slate-100 shadow-[0_2px_10px_rgba(0,0,0,0.02)] text-sm group hover:border-blue-200 transition-colors">
@@ -463,6 +575,11 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                                                 補登
                                             </span>
                                         )}
+                                        {stops.length > 2 && (
+                                            <span className="flex-shrink-0 px-1.5 py-0.5 rounded-[4px] font-bold text-[10px] bg-amber-50 text-amber-700 border border-amber-200">
+                                                {stops.length - 1} 段點對點
+                                            </span>
+                                        )}
                                         <span className="font-bold text-slate-700 truncate text-sm">{(log.user || '').split(' ')[0]}</span>
                                         <span className="text-slate-400 font-mono text-[10px] md:text-xs ml-auto whitespace-nowrap">
                                             {dateDisplay && <span className="mr-1.5 text-slate-500 font-bold">{dateDisplay}</span>}
@@ -474,6 +591,12 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                                         {log.remark && <span className="text-slate-300 mx-1">|</span>}
                                         {log.remark && <span>📝 {log.remark}</span>}
                                     </div>
+                                    {stops.length >= 2 && (
+                                        <div className="text-[11px] text-slate-400 truncate mt-1 flex items-center gap-1">
+                                            <MapPin size={11} className="flex-shrink-0 text-slate-400" />
+                                            <span className="truncate">{stops.join(' ➔ ')}</span>
+                                        </div>
+                                    )}
                                 </div>
 
                                 <div className="flex gap-1 ml-3 flex-shrink-0 opacity-100 md:opacity-0 group-hover:opacity-100 transition-opacity">
@@ -491,10 +614,10 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                 </div>
             </div>
 
-            {/* ★ 新增：事後補打紀錄 Modal */}
+            {/* ★ 事後補打紀錄 Modal（支援新增多個途經地點） */}
             {isBackfillOpen && (
                 <div className="absolute inset-0 z-50 bg-slate-900/50 backdrop-blur-sm flex items-center justify-center p-3 md:p-4 animate-fade-in">
-                    <div className="bg-white rounded-2xl w-full max-w-lg shadow-[0_10px_40px_rgba(0,0,0,0.25)] flex flex-col overflow-hidden max-h-[92%]">
+                    <div className="bg-white rounded-2xl w-full max-w-lg shadow-[0_10px_40px_rgba(0,0,0,0.25)] flex flex-col overflow-hidden max-h-[94%]">
                         <div className="p-4 bg-indigo-900 text-white flex justify-between items-center flex-none">
                             <h3 className="font-bold flex items-center gap-2 text-sm md:text-base">
                                 <PlusCircle size={18} /> 事後補打 T牌 使用紀錄
@@ -550,7 +673,7 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                                             required
                                             value={backfillForm.vehicle}
                                             onChange={e => setBackfillForm({ ...backfillForm, vehicle: e.target.value })}
-                                            placeholder="例：TOYOTA BK1335 或 24 Bentayga"
+                                            placeholder="例：NISSAN QashQai Red"
                                             className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm bg-slate-50 focus:bg-white"
                                         />
                                     </div>
@@ -562,7 +685,7 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                                         required
                                         value={backfillForm.remark}
                                         onChange={e => setBackfillForm({ ...backfillForm, remark: e.target.value })}
-                                        placeholder="例：客睇車（來回） / 驗車"
+                                        placeholder="例：客睇車（來回） / 交收"
                                         className="w-full px-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm bg-slate-50 focus:bg-white"
                                     />
                                 </div>
@@ -586,12 +709,41 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                                 ))}
                             </div>
 
-                            {/* 起點與終點 */}
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {/* ★ 路線與途經地點設定區 */}
+                            <div className="space-y-2.5 pt-1">
+                                <div className="flex items-center justify-between">
+                                    <label className="text-[10px] font-bold text-slate-500 uppercase">行車路線 (支援多途經點，匯出自動轉點對點)</label>
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setBackfillForm(prev => ({ ...prev, waypoints: [...prev.waypoints, ''] }))}
+                                            className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-lg bg-indigo-50 text-indigo-700 hover:bg-indigo-100 font-bold transition-colors"
+                                        >
+                                            <Plus size={12} /> 增加途經點
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                applyReturnToOrigin(
+                                                    backfillForm.startLocation,
+                                                    backfillForm.waypoints,
+                                                    backfillForm.endLocation,
+                                                    (nextWps, nextEnd) => setBackfillForm(prev => ({ ...prev, waypoints: nextWps, endLocation: nextEnd }))
+                                                )
+                                            }
+                                            className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold transition-colors"
+                                            title="將原終點轉為途經點，並把終點設回起點"
+                                        >
+                                            <CornerDownLeft size={12} /> 一鍵加回程
+                                        </button>
+                                    </div>
+                                </div>
+
+                                {/* 起點 */}
                                 <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-1 uppercase">駛出地點 (起點)</label>
+                                    <label className="block text-[10px] font-bold text-slate-400 mb-1">1. 駛出地點 (起點)</label>
                                     <div className="relative">
-                                        <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                        <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-600" />
                                         <input
                                             type="text"
                                             required
@@ -602,19 +754,64 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                                         />
                                     </div>
                                 </div>
+
+                                {/* 動態途經點列表 */}
+                                {backfillForm.waypoints.map((wp, idx) => (
+                                    <div key={idx} className="animate-fade-in">
+                                        <label className="block text-[10px] font-bold text-indigo-600 mb-1">
+                                            {idx + 2}. 途經地點 ({idx + 1})
+                                        </label>
+                                        <div className="flex items-center gap-1.5">
+                                            <div className="relative flex-1">
+                                                <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-indigo-500" />
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={wp}
+                                                    onChange={e => {
+                                                        const next = [...backfillForm.waypoints];
+                                                        next[idx] = e.target.value;
+                                                        setBackfillForm({ ...backfillForm, waypoints: next });
+                                                    }}
+                                                    placeholder={`輸入第 ${idx + 1} 個途經地點（例：九龍城廣場）`}
+                                                    className="w-full pl-8 pr-3 py-2 border border-indigo-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm bg-indigo-50/40 focus:bg-white"
+                                                />
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => {
+                                                    const next = backfillForm.waypoints.filter((_, i) => i !== idx);
+                                                    setBackfillForm({ ...backfillForm, waypoints: next });
+                                                }}
+                                                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                                title="移除此途經點"
+                                            >
+                                                <X size={16} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+
+                                {/* 終點 */}
                                 <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-1 uppercase">目的地 (終點)</label>
+                                    <label className="block text-[10px] font-bold text-slate-400 mb-1">
+                                        {backfillForm.waypoints.length + 2}. 最終目的地 (終點)
+                                    </label>
                                     <div className="relative">
-                                        <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                        <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-red-500" />
                                         <input
                                             type="text"
+                                            required
                                             value={backfillForm.endLocation}
                                             onChange={e => setBackfillForm({ ...backfillForm, endLocation: e.target.value })}
-                                            placeholder="例：九龍灣驗車中心"
+                                            placeholder="例：石崗 / 返回沙田停車場"
                                             className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-indigo-500 outline-none text-sm bg-slate-50 focus:bg-white"
                                         />
                                     </div>
                                 </div>
+
+                                {/* 即時點對點預覽條 */}
+                                {renderRoutePreview(backfillForm.startLocation, backfillForm.waypoints, backfillForm.endLocation)}
                             </div>
 
                             {/* 授權使用人 */}
@@ -646,10 +843,10 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                 </div>
             )}
 
-            {/* 編輯/補填資料 Overlay（已升級支援修改日期與起訖時間） */}
+            {/* ★ 編輯/補填資料 Overlay（同步支援途經地點與時間修改） */}
             {editingLog && (
                 <div className="absolute inset-0 z-50 bg-slate-900/40 backdrop-blur-sm flex items-center justify-center p-3 md:p-4 animate-fade-in">
-                    <div className="bg-white rounded-2xl w-full max-w-lg shadow-[0_10px_40px_rgba(0,0,0,0.2)] flex flex-col overflow-hidden max-h-[92%]">
+                    <div className="bg-white rounded-2xl w-full max-w-lg shadow-[0_10px_40px_rgba(0,0,0,0.2)] flex flex-col overflow-hidden max-h-[94%]">
                         <div className="p-4 bg-slate-800 text-white flex justify-between items-center flex-none">
                             <h3 className="font-bold flex items-center gap-2 text-sm md:text-base"><Edit size={16} /> 運輸署 T牌 紀錄補齊 / 修改</h3>
                             <button type="button" onClick={() => setEditingLog(null)} className="text-white/60 hover:text-white p-1 rounded-full hover:bg-white/10 transition-colors">
@@ -739,11 +936,42 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                                 ))}
                             </div>
 
-                            <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
+                            {/* 路線與途經點編輯區 */}
+                            <div className="space-y-2.5 pt-1">
+                                <div className="flex items-center justify-between">
+                                    <label className="text-[10px] font-bold text-slate-500 uppercase">行車路線 (支援多途經點)</label>
+                                    <div className="flex items-center gap-1.5">
+                                        <button
+                                            type="button"
+                                            onClick={() => setEditWaypoints(prev => [...prev, ''])}
+                                            className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-lg bg-blue-50 text-blue-700 hover:bg-blue-100 font-bold transition-colors"
+                                        >
+                                            <Plus size={12} /> 增加途經點
+                                        </button>
+                                        <button
+                                            type="button"
+                                            onClick={() =>
+                                                applyReturnToOrigin(
+                                                    editingLog.startLocation || '',
+                                                    editWaypoints,
+                                                    editingLog.endLocation || '',
+                                                    (nextWps, nextEnd) => {
+                                                        setEditWaypoints(nextWps);
+                                                        setEditingLog(prev => prev ? ({ ...prev, endLocation: nextEnd }) : null);
+                                                    }
+                                                )
+                                            }
+                                            className="text-[11px] flex items-center gap-1 px-2 py-1 rounded-lg bg-emerald-50 text-emerald-700 hover:bg-emerald-100 font-bold transition-colors"
+                                        >
+                                            <CornerDownLeft size={12} /> 一鍵加回程
+                                        </button>
+                                    </div>
+                                </div>
+
                                 <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-1 uppercase">駛出地點 (起點)</label>
+                                    <label className="block text-[10px] font-bold text-slate-400 mb-1">1. 駛出地點 (起點)</label>
                                     <div className="relative">
-                                        <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                        <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-emerald-600" />
                                         <input
                                             type="text"
                                             required
@@ -754,12 +982,48 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                                         />
                                     </div>
                                 </div>
+
+                                {editWaypoints.map((wp, idx) => (
+                                    <div key={idx} className="animate-fade-in">
+                                        <label className="block text-[10px] font-bold text-blue-600 mb-1">
+                                            {idx + 2}. 途經地點 ({idx + 1})
+                                        </label>
+                                        <div className="flex items-center gap-1.5">
+                                            <div className="relative flex-1">
+                                                <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-blue-500" />
+                                                <input
+                                                    type="text"
+                                                    required
+                                                    value={wp}
+                                                    onChange={e => {
+                                                        const next = [...editWaypoints];
+                                                        next[idx] = e.target.value;
+                                                        setEditWaypoints(next);
+                                                    }}
+                                                    placeholder={`輸入第 ${idx + 1} 個途經地點`}
+                                                    className="w-full pl-8 pr-3 py-2 border border-blue-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-blue-50/40 focus:bg-white"
+                                                />
+                                            </div>
+                                            <button
+                                                type="button"
+                                                onClick={() => setEditWaypoints(editWaypoints.filter((_, i) => i !== idx))}
+                                                className="p-2 text-slate-400 hover:text-red-600 hover:bg-red-50 rounded-lg transition-colors"
+                                            >
+                                                <X size={16} />
+                                            </button>
+                                        </div>
+                                    </div>
+                                ))}
+
                                 <div>
-                                    <label className="block text-[10px] font-bold text-slate-500 mb-1 uppercase">目的地 (終點)</label>
+                                    <label className="block text-[10px] font-bold text-slate-400 mb-1">
+                                        {editWaypoints.length + 2}. 最終目的地 (終點)
+                                    </label>
                                     <div className="relative">
-                                        <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-slate-400" />
+                                        <MapPin size={14} className="absolute left-3 top-1/2 -translate-y-1/2 text-red-500" />
                                         <input
                                             type="text"
+                                            required={editingLog.status === 'returned'}
                                             className="w-full pl-8 pr-3 py-2 border border-slate-200 rounded-lg focus:ring-2 focus:ring-blue-500 outline-none text-sm bg-slate-50 focus:bg-white"
                                             value={editingLog.endLocation || ''}
                                             onChange={e => setEditingLog({ ...editingLog, endLocation: e.target.value })}
@@ -767,6 +1031,8 @@ export default function TradePlateWidget({ db, appId, staffId }: { db: any, appI
                                         />
                                     </div>
                                 </div>
+
+                                {renderRoutePreview(editingLog.startLocation, editWaypoints, editingLog.endLocation)}
                             </div>
 
                             <div>
