@@ -2626,35 +2626,65 @@ const deleteVehicle = async (id: string) => {
     let totalSoldThisMonth = 0;
 
     visibleInventory.forEach(car => {
-      if (car.status === 'In Stock') totalStockValue += car.price || 0;
-      
-          (car.expenses || []).forEach((exp: any) => {
-            if (exp.status === 'Unpaid' && !exp.isIncludedInPrice && exp.paymentMethod !== 'Included') totalPayable += exp.amount || 0;
-          });
+      const vipDiscount = roundMoney(Number((car as any).vipDiscount) || 0);
+      const netPrice = Math.max(0, roundMoney((Number(car.price) || 0) - vipDiscount));
 
-      const totalExpenses = (car.expenses || []).reduce((sum: number, e: any) => sum + (Number(e.amount) || 0), 0);
-      const baseAcqCost = (car.costPrice || 0) - totalExpenses;
+      if (car.status === 'In Stock') {
+        totalStockValue = roundMoney(totalStockValue + netPrice);
+      }
       
-      const acqPaid = (car.acquisition?.payments || []).reduce((sum: number, p: any) => sum + Number(p.amount || 0), 0);
-      const acqOffset = Number(car.acquisition?.offsetAmount || 0);
-      
-      const acqBalance = Math.round(baseAcqCost - acqPaid - acqOffset);
-      if (acqBalance > 0) {
-          totalPayable += acqBalance; 
+      if (car.status !== 'Withdrawn') {
+        // 1. 未付雜費與未付維修成本
+        (car.expenses || []).forEach((exp: any) => {
+          if (exp.status === 'Unpaid' && !exp.isIncludedInPrice && exp.paymentMethod !== 'Included') {
+            totalPayable = roundMoney(totalPayable + (Number(exp.amount) || 0));
+          }
+        });
+        (car.maintenanceRecords || []).forEach((m: any) => {
+          if (m.costStatus === 'Unpaid' && Number(m.cost) > 0) {
+            totalPayable = roundMoney(totalPayable + (Number(m.cost) || 0));
+          }
+        });
+
+        // 2. 進貨買車未付本金（直接以 costPrice 減去已付與對數，不再錯誤倒扣 expenses）
+        if (car.acquisition?.paymentStatus !== 'Paid') {
+          const acqPaid = roundMoney((car.acquisition?.payments || []).reduce((sum: number, p: any) => sum + (Number(p.amount) || 0), 0));
+          const acqOffset = roundMoney(Number(car.acquisition?.offsetAmount) || 0);
+          const acqBalance = roundMoney((Number(car.costPrice) || 0) - acqPaid - acqOffset);
+          if (acqBalance > 0) {
+            totalPayable = roundMoney(totalPayable + acqBalance);
+          }
+        }
+      }
+
+      // 3. 客戶應收尾數（車款 + 附加費 + 未收維修 + 中港代辦未收）
+      const pendingCb = roundMoney(
+        (car.crossBorder?.tasks || [])
+          .filter((t: any) => (Number(t.fee) > 0) && !(car.payments || []).some((p: any) => p.relatedTaskId === t.id))
+          .reduce((sum: number, t: any) => sum + (Number(t.fee) || 0), 0)
+      );
+      if (pendingCb > 0) {
+        totalReceivable = roundMoney(totalReceivable + pendingCb);
       }
 
       if (car.status === 'Sold' || car.status === 'Reserved') {
-        const received = roundMoney((car.payments || []).reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0));
-        const salesAddonsTotal = roundMoney(((car as any).salesAddons || []).reduce((sum: number, addon: any) => sum + (addon.isFree ? 0 : (Number(addon.amount) || 0)), 0));
-        const maintCharge = roundMoney((car.maintenanceRecords || []).reduce((sum: number, m: any) => sum + (m.chargeStatus !== 'Paid' ? (Number(m.charge) || 0) : 0), 0));
-        const vipDiscount = roundMoney(Number((car as any).vipDiscount) || 0);
+        const received = roundMoney(
+          (car.payments || [])
+            .filter((p: any) => !p.relatedTaskId)
+            .reduce((acc: number, p: any) => acc + (Number(p.amount) || 0), 0)
+        );
+        const salesAddonsTotal = roundMoney(
+          ((car as any).salesAddons || []).reduce((sum: number, addon: any) => sum + (addon.isFree ? 0 : (Number(addon.amount) || 0)), 0)
+        );
+        const maintCharge = roundMoney(
+          (car.maintenanceRecords || []).reduce((sum: number, m: any) => sum + (m.chargeStatus !== 'Paid' ? (Number(m.charge) || 0) : 0), 0)
+        );
         
-        // ★ 應收總額 = 售價 - VIP折扣 + 附加費 + 未收維修費
-        const totalDue = roundMoney((Number(car.price) || 0) - vipDiscount + salesAddonsTotal + maintCharge);
+        const totalDue = roundMoney(netPrice + salesAddonsTotal + maintCharge);
         const balance = roundMoney(totalDue - received);
         
         if (balance > 0) totalReceivable = roundMoney(totalReceivable + balance);
-        if (car.status === 'Sold') totalSoldThisMonth = roundMoney(totalSoldThisMonth + (Number(car.price) || 0) - vipDiscount);
+        if (car.status === 'Sold') totalSoldThisMonth = roundMoney(totalSoldThisMonth + netPrice);
       }
     });
 
