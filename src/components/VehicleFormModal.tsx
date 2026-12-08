@@ -861,11 +861,21 @@ const VehicleFormModal = ({
     };
     
     const handleAddPaymentClick = () => {
-        const amt = Number(newPayment.amount.replace(/,/g, ''));
+        const amt = roundMoney(Number(newPayment.amount.replace(/,/g, '')));
         if (amt > 0) {
             const obj = { id: Date.now().toString(), ...newPayment, amount: amt };
             if (v.id) { addPayment(v.id, obj as any); } 
             else { setEditingVehicle((prev: any) => ({ ...prev, payments: [...(prev.payments || []), obj] })); }
+
+            // ★ 智能交收檢測：若本次收款後應收尾數已清零，且狀態仍為「在庫/已訂」，自動詢問切換為「已售」
+            const nextBalance = roundMoney(balance - amt);
+            if (nextBalance <= 0 && (currentStatus === 'Reserved' || currentStatus === 'In Stock')) {
+                if (confirm('🎉 此車應收尾數已全數收齊！\n\n是否同步將車輛狀態由「' + (currentStatus === 'Reserved' ? '已訂' : '在庫') + '」切換為「已售 (Sold)」？（切換並儲存後將自動從待結清看板歸檔）')) {
+                    setCurrentStatus('Sold');
+                    setStatusDates(prev => ({ ...prev, 'Sold': prev['Sold'] || newPayment.date || new Date().toISOString().split('T')[0] }));
+                }
+            }
+
             setNewPayment({ ...newPayment, amount: '', note: '', relatedTaskId: '', method: 'Cash', tradeInVehicleId: '' }); 
         }
     };
@@ -1101,9 +1111,19 @@ const VehicleFormModal = ({
     const totalAcqPaid = acqPayments.reduce((sum, p) => sum + Number(p.amount), 0);
     const acqOffsetAmount = acqType === 'Local' ? Number(acqOffsetStr.replace(/,/g, '')) : 0;
     
-    const baseCost = Number(costStr.replace(/,/g, '')) || 0;
-    const totalExpensesPaid = (v.expenses || []).filter((e:any) => e.status === 'Paid' && e.paymentMethod !== 'Included').reduce((sum: number, e: any) => sum + (e.amount || 0), 0);
-    
+    const baseCost = roundMoney(Number(costStr.replace(/,/g, '')) || 0);
+    const totalExpensesPaid = roundMoney(
+        (v.expenses || [])
+            .filter((e: any) => e.status === 'Paid' && !e.isIncludedInPrice && e.paymentMethod !== 'Included')
+            .reduce((sum: number, e: any) => sum + (Number(e.amount) || 0), 0)
+    );
+    // ★ 已拋轉至【行家來往】總帳結算的費用（本車不再重複列為直接欠款）
+    const totalExpensesTransferred = roundMoney(
+        (v.expenses || [])
+            .filter((e: any) => e.status === 'Transferred' && !e.isIncludedInPrice && e.paymentMethod !== 'Included')
+            .reduce((sum: number, e: any) => sum + (Number(e.amount) || 0), 0)
+    );
+ 
     // ★ 智能計算 1：動態計算墊資總利息 (包含進行中與已結算)
     const totalFinancingInterest = (v.financingRecords || []).reduce((sum: number, f: any) => {
         if (f.status === 'Settled') {
@@ -1147,9 +1167,9 @@ const VehicleFormModal = ({
     // ★ 核心修復：利潤 = 總應收 - 總成本 (已包含利息)
     const netProfit = Math.round(totalRevenue - totalCostAll);
  
-    const totalPaidAll = Math.round(totalAcqPaid + acqOffsetAmount + totalExpensesPaid);
-    // 欠款也應反映墊資利息的成本
-    const acqBalance = Math.round(totalCostAll - totalPaidAll);
+    const totalPaidAll = roundMoney(totalAcqPaid + acqOffsetAmount + totalExpensesPaid);
+    // ★ 扣除已轉總帳金額，只顯示本車真正尚未處理的欠款
+    const acqBalance = Math.max(0, roundMoney(totalCostAll - totalPaidAll - totalExpensesTransferred));
     
     const handleAddAcqPayment = () => {
         const amt = Number(newAcqPayment.amount.replace(/,/g, ''));
@@ -2516,6 +2536,9 @@ const VehicleFormModal = ({
                                     </span>
                                 )}
                                 <span className="text-emerald-700 font-bold">總已付: {formatCurrency(totalPaidAll)}</span>
+                                {totalExpensesTransferred > 0 && (
+                                    <span className="text-indigo-600 font-bold">已轉總帳: {formatCurrency(totalExpensesTransferred)}</span>
+                                )}
                                 <span className={`font-black ml-1 ${acqBalance > 0 ? 'text-red-600' : 'text-slate-400'}`}>
                                     總欠款: {formatCurrency(acqBalance)}
                                 </span>
