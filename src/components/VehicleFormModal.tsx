@@ -1317,7 +1317,17 @@ const VehicleFormModal = ({
         }, 150); 
     };
 
-    useEffect(() => { const size = Number(engineSizeStr.replace(/,/g, '')); setAutoLicenseFee(calculateLicenseFee(fuelType, size)); }, [fuelType, engineSizeStr]);
+    useEffect(() => {
+    const size = Number(engineSizeStr.replace(/,/g, '')) || 0;
+    const fee = calculateLicenseFee(fuelType, size);
+    setAutoLicenseFee(fee);
+
+    // 若待新增的收費欄正處於「牌費」項目，修改 CC 數或能源類型時即時同步金額
+    if (newAddon.name && newAddon.name.includes('牌費') && fee > 0) {
+        const extra = newAddon.name.includes('首次登記') ? 100 : 0;
+        setNewAddon(prev => ({ ...prev, amount: formatNumberInput(String(roundMoney(fee + extra))) }));
+    }
+}, [fuelType, engineSizeStr]);
     const calcRegisteredPrice = () => { const a1 = Number(priceA1Str.replace(/,/g, '')) || 0; const tax = Number(priceTaxStr.replace(/,/g, '')) || 0; return formatNumberInput(String(a1 + tax)); };
 
     useEffect(() => {
@@ -1371,17 +1381,42 @@ const VehicleFormModal = ({
     const handleGoToMediaLibrary = () => { setEditingVehicle(null); setActiveTab('media_center'); };
     const setFieldValue = (name: string, val: string) => { const el = document.querySelector(`[name="${name}"]`) as HTMLInputElement | HTMLSelectElement; if(el) el.value = val; };
 
+    // ★ 智能識別收費名稱：只要包含「牌費」，自動根據當前 CC/kW 與燃油類型計算運輸署年繳金額
+    const resolveAutoLicenseAmount = (itemName: string): number => {
+        if (!itemName || !itemName.includes('牌費')) return 0;
+        const size = Number((engineSizeStr || '').replace(/,/g, '')) || 0;
+        const baseFee = calculateLicenseFee(fuelType, size);
+        if (baseFee <= 0) return 0;
+
+        // 若項目名稱同時包含「首次登記」（例如：牌費+首次登記費），自動加上運輸署汽車登記費 HK$100
+        const firstRegFee = itemName.includes('首次登記') ? 100 : 0;
+        return roundMoney(baseFee + firstRegFee);
+    };
+
     const handleExpenseTypeChange = (val: string) => {
         const selectedType = val;
         const setting = settings.expenseTypes.find((item: any) => (typeof item === 'string' ? item === selectedType : item.name === selectedType));
         let defaultComp = newExpense.company; 
         let defaultAmt = newExpense.amount; 
         let targetDate = newExpense.date;
+
         if (setting && typeof setting !== 'string') {
             if (setting.defaultCompany) defaultComp = setting.defaultCompany;
             if (setting.defaultAmount) defaultAmt = formatNumberInput(setting.defaultAmount.toString());
-            if (setting.defaultDays && Number(setting.defaultDays) > 0) { const d = new Date(); d.setDate(d.getDate() + Number(setting.defaultDays)); targetDate = d.toISOString().split('T')[0]; }
+            if (setting.defaultDays && Number(setting.defaultDays) > 0) {
+                const d = new Date();
+                d.setDate(d.getDate() + Number(setting.defaultDays));
+                targetDate = d.toISOString().split('T')[0];
+            }
         }
+
+        // ★ 若費用項目包含「牌費」，優先根據車輛 CC 數 / kW 自動輸出年繳牌費
+        const autoLicAmt = resolveAutoLicenseAmount(selectedType);
+        if (autoLicAmt > 0) {
+            defaultAmt = formatNumberInput(String(autoLicAmt));
+            if (!defaultComp) defaultComp = '運輸署';
+        }
+
         setNewExpense({ ...newExpense, type: selectedType, company: defaultComp, amount: defaultAmt, date: targetDate });
     };
 
@@ -2269,7 +2304,21 @@ const VehicleFormModal = ({
                                     <div key={addon.id} className="flex flex-col md:flex-row md:items-center gap-2 p-2 border-b border-slate-100 bg-white hover:bg-slate-50 transition-colors group">
                                         <div className="flex-1 relative min-w-0">
                                             <input 
-                                                type="text" value={addon.name} onChange={(e) => handleUpdateAddon(addon.id, 'name', e.target.value)}
+                                                type="text" value={addon.name} 
+                                                  onChange={(e) => {
+                                                    const newName = e.target.value;
+                                                    const autoFee = resolveAutoLicenseAmount(newName);
+                                                    if (autoFee > 0) {
+                                                        // ★ 名稱改為含「牌費」時，同步更新名稱與對應 CC 年繳金額
+                                                        const newAddons = ((v as any).salesAddons || []).map((a: any) =>
+                                                            a.id === addon.id ? { ...a, name: newName, amount: autoFee } : a
+                                                        );
+                                                        if (v.id) updateSubItem(v.id, 'salesAddons', newAddons);
+                                                        else setEditingVehicle((prev: any) => prev ? { ...prev, salesAddons: newAddons } : null);
+                                                    } else {
+                                                        handleUpdateAddon(addon.id, 'name', newName);
+                                                    }
+                                                }}
                                                 className="w-full bg-transparent text-xs font-bold text-slate-700 outline-none border border-transparent hover:border-slate-200 focus:border-indigo-300 focus:bg-white rounded px-2 py-1 transition-colors"
                                             />
                                         </div>
@@ -2295,14 +2344,45 @@ const VehicleFormModal = ({
                             {/* 新增操作列 */}
                             <div className="p-2 flex flex-col md:flex-row gap-2 items-center bg-white border-t border-slate-100">
                                 <div className="flex-1 w-full relative min-w-0">
-                                    <input list="smart_addon_list" value={newAddon.name} onChange={e => setNewAddon({...newAddon, name: e.target.value})} className={COMPACT_INPUT} placeholder="收費項目 (下拉選擇或搜尋)..."/>
+                                    <input
+                                        list="smart_addon_list"
+                                        value={newAddon.name}
+                                        onChange={e => {
+                                            const val = e.target.value;
+                                            const autoFee = resolveAutoLicenseAmount(val);
+                                            setNewAddon(prev => ({
+                                                ...prev,
+                                                name: val,
+                                                // ★ 出現「牌費」即自動依 CC 數填入年繳金額；否則保留使用者原輸入（若選「過戶費」且金額空白可順帶預設 1,000）
+                                                amount: autoFee > 0
+                                                    ? formatNumberInput(String(autoFee))
+                                                    : (val === '過戶費' && !prev.amount ? '1,000' : prev.amount)
+                                            }));
+                                        }}
+                                        className={COMPACT_INPUT}
+                                        placeholder="收費項目 (輸入「牌費」自動按 CC 數計價)..."
+                                    />
                                     <datalist id="smart_addon_list">
-                                        {Array.from(new Set(['文件費', '轉名費', '過戶費', '上會手續費', '驗車費', ...(settings.salesAddonItems || [])])).map((item: any, idx: number) => <option key={idx} value={item}>{item}</option>)}
+                                        {Array.from(new Set([
+                                            '牌費',
+                                            '牌費+首次登記費',
+                                            '文件費',
+                                            '轉名費',
+                                            '過戶費',
+                                            '上會手續費',
+                                            '驗車費',
+                                            ...(settings.salesAddonItems || [])
+                                        ])).map((item: any, idx: number) => <option key={idx} value={item}>{item}</option>)}
                                     </datalist>
                                 </div>
                                 <div className="flex items-center gap-2 w-full md:w-auto shrink-0 justify-end">
                                     <span className="text-[10px] font-bold text-slate-400 hidden md:inline">$</span>
-                                    <input value={newAddon.amount} onChange={e => setNewAddon({...newAddon, amount: formatNumberInput(e.target.value)})} className={COMPACT_INPUT + " flex-1 md:w-24 text-right font-mono text-indigo-600"} placeholder="金額"/>
+                                    <input
+                                        value={newAddon.amount}
+                                        onChange={e => setNewAddon({ ...newAddon, amount: formatNumberInput(e.target.value) })}
+                                        className={COMPACT_INPUT + " flex-1 md:w-24 text-right font-mono text-indigo-600"}
+                                        placeholder="金額"
+                                    />
                                     <button type="button" onClick={handleAddAddonClick} className="h-8 px-4 bg-indigo-600 hover:bg-indigo-700 text-white text-[10px] font-bold rounded-lg shadow-sm whitespace-nowrap active:scale-95 transition-transform">加入收費</button>
                                 </div>
                             </div>
