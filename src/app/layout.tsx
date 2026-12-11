@@ -1,3 +1,4 @@
+// src/app/layout.tsx
 import type { Metadata, Viewport } from "next"; 
 import { Geist, Geist_Mono } from "next/font/google";
 import "./globals.css";
@@ -12,14 +13,14 @@ const fontMono = Geist_Mono({
   subsets: ["latin"],
 });
 
-// ★ 核心修復：viewport-fit=cover 允許背景穿透至狀態列，並鎖定縮放防止橫直向切換錯亂
+// ★ viewport-fit=cover 讓畫面與底部 Tools Bar 完美貼齊螢幕物理盡頭
 export const viewport: Viewport = {
   width: "device-width",
   initialScale: 1,
   maximumScale: 1,
   userScalable: false,
   viewportFit: "cover", 
-  themeColor: "#f8fafc", 
+  themeColor: "#F2F4F8", 
 };
 
 export const metadata: Metadata = {
@@ -55,14 +56,29 @@ export default function RootLayout({
                 function syncDeviceLayout() {
                   var w = window.innerWidth;
                   var h = (window.visualViewport && window.visualViewport.height) || window.innerHeight;
-                  var isIphone = /iPhone/i.test(navigator.userAgent);
-                  var isUnfolded = window.screen.width > 500 && window.screen.height > 500;
-                  var isDualScreen = window.matchMedia && window.matchMedia('(horizontal-viewport-segments: 2)').matches;
-                  
-                  // ★ 核心修復：只要是橫向矮螢幕 (寬>=640 且 高<=780)，直接啟用緊湊適配，不再受限於 UA 誤判
-                  var isShortLandscape = (w >= 640 && h <= 780);
+                  var isTouch = ('ontouchstart' in window) || (navigator.maxTouchPoints > 0) ||
+                                (window.matchMedia && window.matchMedia('(pointer: coarse)').matches);
+                  var isDualSegment = window.matchMedia && (
+                    window.matchMedia('(horizontal-viewport-segments: 2)').matches ||
+                    window.matchMedia('(vertical-viewport-segments: 2)').matches
+                  );
 
-                  if ((isIphone && isUnfolded) || isDualScreen || isShortLandscape) {
+                  // ★ 精準區分：觸控設備專屬標記（桌面滑鼠版完全不受影響）
+                  if (isTouch) {
+                    document.documentElement.classList.add('is-touch-device');
+                  } else {
+                    document.documentElement.classList.remove('is-touch-device');
+                  }
+
+                  // ★ iPhone Duo 展開模式（包含直立展開 600~1180px、近正方形比例、雙屏 Segment 與橫向展開）
+                  var aspect = w / Math.max(h, 1);
+                  var isFoldableExpanded = isTouch && (
+                    isDualSegment ||
+                    (w >= 600 && w < 1280) ||
+                    (w >= 540 && aspect >= 0.68 && aspect <= 1.55)
+                  );
+
+                  if (isFoldableExpanded) {
                     document.documentElement.classList.add('is-iphone-duo');
                   } else {
                     document.documentElement.classList.remove('is-iphone-duo');
