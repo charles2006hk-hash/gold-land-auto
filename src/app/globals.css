@@ -4,28 +4,24 @@
 @tailwind utilities;
 
 /* ========================================================
-   ★★★ 原生 App 沉浸式全螢幕設定（直立 / 橫向 / 折疊屏共用） ★★★
+   ★★★ 原生 App 沉浸式全螢幕設定（物理四邊 100% 貼齊盡頭） ★★★
 ======================================================== */
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
-  --app-height: 100dvh;
-  --app-width: 100vw;
 }
 
+/* ★ 關鍵：不可加 height: 100dvh 或 width: 100vw，否則 WebKit 會忽略 bottom:0 與 right:0 產生白邊 */
 html,
 body {
+  position: fixed;
+  inset: 0;
   margin: 0;
   padding: 0;
-  width: var(--app-width, 100vw);
-  height: var(--app-height, 100dvh);
-  max-width: 100%;
-  max-height: 100dvh;
   overflow: hidden;
 
-  /* ★ 統一為 Apple Grouped 柔和灰藍底色，融合卡片避免黑底斷層 */
   background-color: #F2F4F8;
   transition: background-color 0.25s ease-in-out;
 
@@ -38,15 +34,10 @@ body {
   -webkit-touch-callout: none;
 }
 
-#__next,
-body > div:first-child {
-  position: relative;
-  width: var(--app-width, 100vw);
-  height: var(--app-height, 100dvh);
-  max-width: 100%;
-  max-height: 100dvh;
+#__next {
+  position: fixed;
+  inset: 0;
   overflow: hidden;
-  background-color: #F2F4F8;
 }
 
 /* 確保所有可輸入與可選取元件在觸控裝置上正常運作 */
@@ -82,13 +73,10 @@ select,
 /* ========================================================
    ★ 觸控設備專屬升級（嚴格隔離桌面滑鼠版：僅 .is-touch-device 生效）
 ======================================================== */
-html.is-touch-device {
-  /* 16px 字體可防止 iOS Safari 聚焦輸入框時自動放大，同時維持清晰可讀 */
-  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
-  select,
-  textarea {
-    font-size: 16px !important;
-  }
+html.is-touch-device input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+html.is-touch-device select,
+html.is-touch-device textarea {
+  font-size: 16px !important;
 }
 
 @media (max-width: 1279px) and (pointer: coarse) {
@@ -96,14 +84,13 @@ html.is-touch-device {
     min-height: 44px !important;
   }
 
-  /* 修復日期輸入框在觸控裝置的高度與淺色外觀 */
   input[type="date"] {
     min-height: 42px;
     color-scheme: light;
   }
 }
 
-/* ★ 修復深色區塊（如中港 3 個月兜圈看板）內 <input type="date"> 黑底黑字隱形問題 */
+/* 修復深色區塊內 <input type="date"> 黑底黑字隱形問題 */
 .bg-slate-900 input[type="date"],
 .bg-slate-950 input[type="date"],
 .bg-\[\#090E17\] input[type="date"] {
@@ -113,17 +100,7 @@ html.is-touch-device {
   color-scheme: dark !important;
 }
 
-/* ========================================================
-   ★ iPhone Duo 展開模式（直立 & 橫向雙模式滿版工作台與邊角安全避讓）
-======================================================== */
-html.is-iphone-duo,
-html.is-iphone-duo body,
-html.is-iphone-duo #__next,
-html.is-iphone-duo body > div:first-child {
-  background-color: #F2F4F8 !important;
-}
-
-/* 橫向展開時收斂上下內距並完整保留左右 Safe Area（避開角落圓環與關閉鍵） */
+/* 橫向展開時完整保留左右 Safe Area */
 html.is-iphone-duo.is-landscape [data-duo-safe-pad="true"] {
   padding-left: max(0.75rem, env(safe-area-inset-left, 0px)) !important;
   padding-right: max(0.75rem, env(safe-area-inset-right, 0px)) !important;
@@ -164,7 +141,6 @@ html.is-iphone-duo.is-landscape [data-duo-safe-pad="true"] {
   background-color: rgba(0, 0, 0, 0.85) !important;
 }
 
-/* 隱藏滾動條雜訊但保留順滑觸控滾動 */
 .scrollbar-hide::-webkit-scrollbar {
   display: none;
 }
