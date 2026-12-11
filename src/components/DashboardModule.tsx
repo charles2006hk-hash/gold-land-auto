@@ -115,29 +115,38 @@ const calcVehicleFinancials = (car: any) => {
   };
 };
 
-// ★ iOS / 折疊屏終極防塌陷 Hook：旋轉螢幕動畫結束後強制重算 100% 寬高與 Safe Area
+// ★ iOS / 折疊屏視窗同步 Hook：交由 CSS 100dvh 掌控高度，避免撐出多餘捲軸或空位
 function useViewportSync() {
   useEffect(() => {
     const syncViewport = () => {
-      const vh = window.innerHeight * 0.01;
-      document.documentElement.style.setProperty('--vh', `${vh}px`);
-      document.body.style.minHeight = '100.01%';
-      setTimeout(() => { document.body.style.minHeight = '100%'; }, 50);
+      const vv = window.visualViewport;
+      const w = (vv && vv.width) || window.innerWidth || document.documentElement.clientWidth;
+      const h = (vv && vv.height) || window.innerHeight || document.documentElement.clientHeight;
+      document.documentElement.style.setProperty('--vh', `${h * 0.01}px`);
+      document.documentElement.style.setProperty('--app-height', `${h}px`);
+      document.documentElement.style.setProperty('--app-width', `${w}px`);
     };
 
-    const handleOrientationChange = () => {
-      setTimeout(syncViewport, 10);
-      setTimeout(syncViewport, 150);
-      setTimeout(syncViewport, 350);
+    const scheduleSync = () => {
+      syncViewport();
+      setTimeout(syncViewport, 60);
+      setTimeout(syncViewport, 220);
+      setTimeout(syncViewport, 450);
     };
 
     syncViewport();
     window.addEventListener('resize', syncViewport);
-    window.addEventListener('orientationchange', handleOrientationChange);
+    if (window.visualViewport) {
+      window.visualViewport.addEventListener('resize', syncViewport);
+    }
+    window.addEventListener('orientationchange', scheduleSync);
 
     return () => {
       window.removeEventListener('resize', syncViewport);
-      window.removeEventListener('orientationchange', handleOrientationChange);
+      if (window.visualViewport) {
+        window.visualViewport.removeEventListener('resize', syncViewport);
+      }
+      window.removeEventListener('orientationchange', scheduleSync);
     };
   }, []);
 }
@@ -434,7 +443,7 @@ export default function DashboardModule({
       <div 
         key={car.id} 
         onClick={() => setEditingVehicle(car)} 
-        className="flex items-center w-full box-border overflow-hidden bg-white xl:bg-white/60 xl:backdrop-blur-md p-2.5 md:p-3 rounded-2xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:bg-white/95 hover:shadow-[0_8px_24px_rgba(59,130,246,0.08)] hover:border-blue-300/60 cursor-pointer transition-all duration-200 group relative active:scale-[0.99] touch-manipulation h-[112px] md:h-[124px]"
+        className="flex items-center w-full box-border overflow-hidden bg-white xl:bg-white/60 xl:backdrop-blur-md p-2.5 md:p-3 rounded-2xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:bg-white/95 hover:shadow-[0_8px_24px_rgba(59,130,246,0.08)] hover:border-blue-300/60 cursor-pointer transition-all duration-200 group relative active:scale-[0.99] touch-manipulation h-[108px] sm:h-[112px] xl:h-[124px]"
       >
         <div className="h-full aspect-[4/3] rounded-lg overflow-hidden relative flex-shrink-0 bg-slate-100 border border-slate-200/50 shadow-inner flex items-center justify-center">
           {thumbUrl ? (
@@ -452,7 +461,6 @@ export default function DashboardModule({
         </div>
 
         <div className="ml-2.5 flex-1 min-w-0 flex flex-col h-full justify-between py-0.5 relative">
-          {/* ★ 觸控模式擴大至 40x40px 並內縮避開卡片邊角，防止誤觸打開詳情 */}
           <button 
             type="button"
             onClick={(e) => { e.stopPropagation(); setShareCleanMode(false); setShareVehicle(car); }} 
@@ -581,15 +589,15 @@ export default function DashboardModule({
   // 4. 主渲染 (Render Module Layout — 桌面 xl: 100% 維持原貌，iPhone Duo 雙欄滿版利用)
   // ============================================================================
   return (
-    <div className="flex flex-col flex-1 h-full overflow-y-auto overflow-x-hidden md:overflow-hidden space-y-2.5 md:space-y-3 animate-fade-in relative pb-4 md:pb-0 scrollbar-thin min-w-0 w-full">
+    <div className="flex flex-col flex-1 h-full min-h-0 overflow-y-auto overflow-x-hidden md:overflow-hidden space-y-2 xl:space-y-3 animate-fade-in relative pb-2 md:pb-0 scrollbar-thin min-w-0 w-full">
       
-      {/* 頂部 Header 與最新通告 / 通知鈴鐺 */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2 md:gap-4 flex-none">
-        <h2 className="text-lg md:text-2xl font-black xl:font-bold text-slate-800 whitespace-nowrap tracking-tight">業務儀表板</h2>
-        <div className="flex-1 w-full min-w-0 px-0 md:px-4">
+      {/* 頂部 Header：手機/Duo 隱藏冗餘「業務儀表板」大字釋放高度，桌面 xl 維持原樣 */}
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2 xl:gap-4 flex-none">
+        <h2 className="hidden xl:block text-2xl font-bold text-slate-800 whitespace-nowrap tracking-tight">業務儀表板</h2>
+        <div className="flex-1 w-full min-w-0 px-0 xl:px-4">
           <SmartNewsTicker dbEntries={dbEntries} inventory={inventory} staffId={staffId} currentUser={currentUser} />
         </div>
-        <div className="hidden md:block">
+        <div className="hidden xl:block">
           <SmartNotificationCenter 
             inventory={inventory} 
             settings={settings} 
@@ -608,12 +616,12 @@ export default function DashboardModule({
 
       {/* 🚨 整合式戰情通報橫幅 */}
       {(totalUrgentAlerts > 0 || totalSoonAlerts > 0) && (
-        <div className="w-full bg-slate-900 text-white rounded-2xl border border-slate-800 overflow-hidden shadow-sm flex-none transition-all duration-300">
+        <div className="w-full bg-slate-900 text-white rounded-xl xl:rounded-2xl border border-slate-800 overflow-hidden shadow-xs xl:shadow-sm flex-none transition-all duration-300">
           <div 
             onClick={() => setIsAlertExpanded(!isAlertExpanded)}
-            className="flex items-center justify-between px-4 py-2.5 min-h-[44px] xl:min-h-0 cursor-pointer hover:bg-slate-800/80 active:bg-slate-800 transition-colors touch-manipulation"
+            className="flex items-center justify-between px-3.5 py-2 xl:px-4 xl:py-2.5 min-h-[40px] xl:min-h-0 cursor-pointer hover:bg-slate-800/80 active:bg-slate-800 transition-colors touch-manipulation"
           >
-            <div className="flex items-center gap-2.5 overflow-hidden">
+            <div className="flex items-center gap-2 overflow-hidden">
               <div className="flex items-center gap-1.5 bg-red-500/20 text-red-400 px-2.5 py-0.5 rounded-full border border-red-500/30 font-bold text-xs shrink-0">
                 <span>🚨 待辦預警</span>
                 <span className="bg-red-600 text-white px-1.5 py-0.5 rounded-full text-[10px] leading-none">
@@ -642,14 +650,14 @@ export default function DashboardModule({
                 )}
               </div>
             </div>
-            <div className="flex items-center gap-2 text-xs text-slate-400 shrink-0 font-bold">
-              <span>{isAlertExpanded ? '收起詳情' : '點擊展開管理'}</span>
+            <div className="flex items-center gap-1.5 text-xs text-slate-400 shrink-0 font-bold">
+              <span>{isAlertExpanded ? '收起詳情' : '展開管理'}</span>
               <ChevronDown className={`w-4 h-4 transition-transform duration-300 ${isAlertExpanded ? 'rotate-180' : ''}`} />
             </div>
           </div>
 
           {isAlertExpanded && (
-            <div className="p-4 bg-slate-950/80 border-t border-slate-800 flex flex-col gap-4">
+            <div className="p-3.5 xl:p-4 bg-slate-950/80 border-t border-slate-800 flex flex-col gap-3">
               <div className="relative w-full md:w-[350px]">
                 <Search className="absolute left-3 top-1/2 -translate-y-1/2 w-4 h-4 text-slate-500" />
                 <input 
@@ -666,13 +674,13 @@ export default function DashboardModule({
                 )}
               </div>
 
-              <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
+              <div className="grid grid-cols-1 md:grid-cols-3 gap-3 xl:gap-4">
                 <div className="flex flex-col bg-slate-900/50 rounded-xl border border-white/5 p-2">
                   <div className="text-xs font-bold text-amber-400 flex items-center justify-between border-b border-white/10 pb-2 mb-1.5 px-1">
                     <span>🔄 粵港車兜圈死線</span>
                     <span className="font-mono bg-amber-500/10 px-1.5 py-0.5 rounded text-[10px]">{filteredLoop.length} 台</span>
                   </div>
-                  <div className="space-y-1.5 max-h-[220px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 pr-1">
+                  <div className="space-y-1.5 max-h-[200px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 pr-1">
                     {filteredLoop.map((car: any) => (
                       <div key={car.id} className="flex justify-between items-center text-xs p-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors">
                         <span className="font-bold text-white truncate pr-2">{car.regMark || '未出牌'}</span>
@@ -685,7 +693,6 @@ export default function DashboardModule({
                               if (!db) return alert('系統資料庫尚未就緒');
                               if (!confirm(`確定 [${car.regMark || '未出牌'}] 已成功回港打卡嗎？`)) return;
                               try {
-                                // ★ 雙欄位同步清空，避免 crossBorder 內部日期殘留導致預警不消失
                                 await updateDoc(doc(db, 'artifacts', appId, 'staff', 'CHARLES_data', 'inventory', car.id), {
                                   lastOutboundDate: '',
                                   'crossBorder.lastOutboundDate': ''
@@ -713,7 +720,7 @@ export default function DashboardModule({
                       {cbSoonCount > 0 && <span className="bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded">臨期 {cbSoonCount}</span>}
                     </div>
                   </div>
-                  <div className="space-y-1.5 max-h-[220px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 pr-1">
+                  <div className="space-y-1.5 max-h-[200px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 pr-1">
                     {filteredCb.map((item: any, idx: number) => (
                       <div 
                         key={idx} 
@@ -745,7 +752,7 @@ export default function DashboardModule({
                       {docSoonCount > 0 && <span className="bg-amber-500/20 text-amber-400 px-1.5 py-0.5 rounded">臨期 {docSoonCount}</span>}
                     </div>
                   </div>
-                  <div className="space-y-1.5 max-h-[220px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 pr-1">
+                  <div className="space-y-1.5 max-h-[200px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 pr-1">
                     {filteredDoc.map((item: any, idx: number) => (
                       <div 
                         key={idx}
@@ -778,59 +785,59 @@ export default function DashboardModule({
         </div>
       )}
 
-      {/* 4 格扁平 KPI Cards（觸控模式純白 Bento 卡片融合 #F2F4F8 底色；桌面 xl: 維持毛玻璃） */}
+      {/* 4 格扁平 KPI Cards（收斂垂直內距，讓車輛清單在 Duo 橫/直向都能看更多） */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3 flex-none">
-        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md p-3 rounded-2xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
+        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md px-3 py-2 xl:p-3 rounded-xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
           <div className="absolute top-0 left-0 w-1 h-full bg-yellow-500" />
-          <div className="flex items-center justify-between mb-0.5 md:mb-1">
+          <div className="flex items-center justify-between mb-0.5">
             <span className="text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">庫存總值</span>
             <Car size={12} className="text-yellow-500/50 hidden sm:block" />
           </div>
-          <span className="text-sm sm:text-base md:text-lg lg:text-xl font-black text-slate-800 font-mono truncate tracking-tight">
+          <span className="text-sm sm:text-base md:text-lg xl:text-xl font-black text-slate-800 font-mono truncate tracking-tight">
             {formatCurrency(stats.totalStockValue)}
           </span>
         </div>
         
-        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md p-3 rounded-2xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
+        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md px-3 py-2 xl:p-3 rounded-xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
           <div className="absolute top-0 left-0 w-1 h-full bg-red-500" />
-          <div className="flex items-center justify-between mb-0.5 md:mb-1">
+          <div className="flex items-center justify-between mb-0.5">
             <span className="text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">未付費用</span>
             <FileCheck size={12} className="text-red-500/50 hidden sm:block" />
           </div>
-          <span className="text-sm sm:text-base md:text-lg lg:text-xl font-black text-red-600 font-mono truncate tracking-tight">
+          <span className="text-sm sm:text-base md:text-lg xl:text-xl font-black text-red-600 font-mono truncate tracking-tight">
             {formatCurrency(stats.totalPayable)}
           </span>
         </div>
         
-        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md p-3 rounded-2xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
+        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md px-3 py-2 xl:p-3 rounded-xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
           <div className="absolute top-0 left-0 w-1 h-full bg-blue-500" />
-          <div className="flex items-center justify-between mb-0.5 md:mb-1">
+          <div className="flex items-center justify-between mb-0.5">
             <span className="text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">應收尾數</span>
             <Building2 size={12} className="text-blue-500/50 hidden sm:block" />
           </div>
-          <span className="text-sm sm:text-base md:text-lg lg:text-xl font-black text-blue-600 font-mono truncate tracking-tight">
+          <span className="text-sm sm:text-base md:text-lg xl:text-xl font-black text-blue-600 font-mono truncate tracking-tight">
             {formatCurrency(stats.totalReceivable)}
           </span>
         </div>
         
-        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md p-3 rounded-2xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
+        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md px-3 py-2 xl:p-3 rounded-xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
           <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500" />
-          <div className="flex items-center justify-between mb-0.5 md:mb-1">
+          <div className="flex items-center justify-between mb-0.5">
             <span className="text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">本月銷售額</span>
             <Calendar size={12} className="text-emerald-500/50 hidden sm:block" />
           </div>
-          <span className="text-sm sm:text-base md:text-lg lg:text-xl font-black text-emerald-600 font-mono truncate tracking-tight">
+          <span className="text-sm sm:text-base md:text-lg xl:text-xl font-black text-emerald-600 font-mono truncate tracking-tight">
             {formatCurrency(stats.totalSoldThisMonth)}
           </span>
         </div>
       </div>
 
       {/* 直立窄屏專用 iOS 分段切換器；iPhone Duo 展開 (>=768px) 自動隱藏並顯示雙欄工作台 */}
-      <div className="md:hidden sticky top-0 z-40 flex p-1 bg-slate-200/90 backdrop-blur-xl rounded-2xl shrink-0 shadow-xs border border-slate-300/50">
+      <div className="md:hidden sticky top-0 z-40 flex p-1 bg-slate-200/90 backdrop-blur-xl rounded-xl shrink-0 shadow-xs border border-slate-300/50">
         <button 
           type="button"
           onClick={() => setDashMobileTab('instock')}
-          className={`flex-1 min-h-[42px] py-2 text-[13px] font-black rounded-xl transition-all flex justify-center items-center gap-1.5 touch-manipulation ${dashMobileTab === 'instock' ? 'bg-white text-green-700 shadow-xs' : 'text-slate-600'}`}
+          className={`flex-1 min-h-[38px] py-1.5 text-[13px] font-black rounded-lg transition-all flex justify-center items-center gap-1.5 touch-manipulation ${dashMobileTab === 'instock' ? 'bg-white text-green-700 shadow-xs' : 'text-slate-600'}`}
         >
           在庫待售
           <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${dashMobileTab === 'instock' ? 'bg-green-100 text-green-700' : 'bg-slate-300/80 text-slate-600'}`}>{inStockCars.length}</span>
@@ -838,7 +845,7 @@ export default function DashboardModule({
         <button 
           type="button"
           onClick={() => setDashMobileTab('action')}
-          className={`flex-1 min-h-[42px] py-2 text-[13px] font-black rounded-xl transition-all flex justify-center items-center gap-1.5 touch-manipulation ${dashMobileTab === 'action' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-600'}`}
+          className={`flex-1 min-h-[38px] py-1.5 text-[13px] font-black rounded-lg transition-all flex justify-center items-center gap-1.5 touch-manipulation ${dashMobileTab === 'action' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-600'}`}
         >
           已訂/待結清
           <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${dashMobileTab === 'action' ? 'bg-amber-100 text-amber-700' : 'bg-slate-300/80 text-slate-600'}`}>{actionCars.length}</span>
@@ -846,14 +853,13 @@ export default function DashboardModule({
       </div>
 
       {/* 雙欄車輛看板區 */}
-      <div className="flex flex-col md:flex-row gap-3 md:gap-4 flex-1 shrink-0 overflow-visible md:overflow-hidden min-h-0 mt-1 pb-1 w-full min-w-0 max-w-full">
+      <div className="flex flex-col md:flex-row gap-2.5 md:gap-4 flex-1 min-h-0 overflow-visible md:overflow-hidden pb-1 w-full max-w-full">
         
         {/* ==================== 在庫待售看板 ==================== */}
-        <div className={`flex-1 min-w-0 w-full md:w-1/2 flex flex-col bg-slate-100/80 md:bg-white/80 xl:bg-white/40 xl:backdrop-blur-xl rounded-2xl border border-slate-200/80 xl:border-white/60 shadow-xs overflow-visible md:overflow-hidden shrink-0 ${dashMobileTab === 'instock' ? 'flex' : 'hidden md:flex'}`}>
-          <div className="flex-1 overflow-visible md:overflow-y-auto scrollbar-thin relative pb-4 md:pb-2">
+        <div className={`flex-1 min-w-0 w-full md:w-1/2 flex flex-col bg-slate-100/80 md:bg-white/80 xl:bg-white/40 xl:backdrop-blur-xl rounded-2xl border border-slate-200/80 xl:border-white/60 shadow-xs overflow-visible md:overflow-hidden ${dashMobileTab === 'instock' ? 'flex' : 'hidden md:flex'}`}>
+          <div className="flex-1 overflow-visible md:overflow-y-auto scrollbar-thin relative pb-3 md:pb-2">
             
-            <div className="sticky top-[54px] md:top-0 z-30 flex items-center justify-between p-2.5 md:p-3 border-b border-slate-200/70 bg-white/95 xl:bg-white/60 backdrop-blur-xl shadow-xs gap-2 min-w-0">
-              {/* 直立窄屏隱藏重複標題，釋放整行寬度給搜尋框；Duo 展開雙欄 (md:) 與桌面正常顯示 */}
+            <div className="sticky top-0 z-30 flex items-center justify-between px-2.5 py-2 md:p-3 border-b border-slate-200/70 bg-white/95 xl:bg-white/60 backdrop-blur-xl shadow-2xs gap-2 min-w-0">
               <div className="hidden md:flex items-center gap-2 min-w-0">
                 <h3 className="font-bold text-slate-800 text-sm flex items-center whitespace-nowrap shrink-0">
                   <Layout className="w-4 h-4 mr-1.5 text-green-600 shrink-0" /> 在庫待售
@@ -870,7 +876,7 @@ export default function DashboardModule({
                     placeholder="搜尋庫存車牌、廠牌、型號..."
                     value={dashSearchInStock}
                     onChange={(e) => setDashSearchInStock(e.target.value)}
-                    className="w-full h-10 xl:h-auto bg-slate-50 xl:bg-white/80 border border-slate-200/90 rounded-xl xl:rounded-lg pl-9 xl:pl-8 pr-8 xl:pr-6 py-1 text-sm xl:text-xs font-medium outline-none focus:border-green-500 focus:bg-white transition-all min-w-0"
+                    className="w-full h-9 xl:h-auto bg-slate-50 xl:bg-white/80 border border-slate-200/90 rounded-xl xl:rounded-lg pl-9 xl:pl-8 pr-8 xl:pr-6 py-1 text-sm xl:text-xs font-medium outline-none focus:border-green-500 focus:bg-white transition-all min-w-0"
                   />
                   {dashSearchInStock && (
                     <button type="button" onClick={() => setDashSearchInStock('')} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 touch-manipulation">
@@ -881,7 +887,7 @@ export default function DashboardModule({
                 <button
                   type="button"
                   onClick={() => { setEditingVehicle({} as any); setActiveTab('inventory_add'); }}
-                  className="w-10 h-10 xl:w-auto xl:h-auto bg-slate-900 hover:bg-slate-800 active:scale-95 text-white xl:p-1.5 rounded-xl xl:rounded-lg shrink-0 flex items-center justify-center transition-all touch-manipulation"
+                  className="w-9 h-9 xl:w-auto xl:h-auto bg-slate-900 hover:bg-slate-800 active:scale-95 text-white xl:p-1.5 rounded-xl xl:rounded-lg shrink-0 flex items-center justify-center transition-all touch-manipulation"
                   title="新增入庫"
                 >
                   <Plus className="w-5 h-5 xl:w-4 xl:h-4" />
@@ -889,7 +895,7 @@ export default function DashboardModule({
               </div>
             </div>
 
-            <div className="p-2.5 space-y-2.5 w-full min-w-0">
+            <div className="p-2 md:p-2.5 space-y-2 md:space-y-2.5 w-full min-w-0">
               {filteredInStockCars.map(car => renderDashboardCard(car))}
               {filteredInStockCars.length === 0 && (
                 <div className="text-center py-10 text-slate-400 text-xs">
@@ -901,10 +907,10 @@ export default function DashboardModule({
         </div>
 
         {/* ==================== 已訂與待結清看板 ==================== */}
-        <div className={`flex-1 min-w-0 w-full md:w-1/2 flex flex-col bg-slate-100/80 md:bg-white/80 xl:bg-white/40 xl:backdrop-blur-xl rounded-2xl border border-slate-200/80 xl:border-white/60 shadow-xs overflow-visible md:overflow-hidden shrink-0 ${dashMobileTab === 'action' ? 'flex' : 'hidden md:flex'}`}>
-          <div className="flex-1 overflow-visible md:overflow-y-auto scrollbar-thin relative pb-4 md:pb-2">
+        <div className={`flex-1 min-w-0 w-full md:w-1/2 flex flex-col bg-slate-100/80 md:bg-white/80 xl:bg-white/40 xl:backdrop-blur-xl rounded-2xl border border-slate-200/80 xl:border-white/60 shadow-xs overflow-visible md:overflow-hidden ${dashMobileTab === 'action' ? 'flex' : 'hidden md:flex'}`}>
+          <div className="flex-1 overflow-visible md:overflow-y-auto scrollbar-thin relative pb-3 md:pb-2">
             
-            <div className="sticky top-[54px] md:top-0 z-30 flex items-center justify-between p-2.5 md:p-3 border-b border-slate-200/70 bg-white/95 xl:bg-white/60 backdrop-blur-xl shadow-xs gap-2 min-w-0">
+            <div className="sticky top-0 z-30 flex items-center justify-between px-2.5 py-2 md:p-3 border-b border-slate-200/70 bg-white/95 xl:bg-white/60 backdrop-blur-xl shadow-2xs gap-2 min-w-0">
               <div className="hidden md:flex items-center gap-2 min-w-0">
                 <h3 className="font-bold text-slate-800 text-sm flex items-center whitespace-nowrap shrink-0">
                   <FileCheck className="w-4 h-4 mr-1.5 text-amber-600 shrink-0" /> 已訂 / 待結清
@@ -920,7 +926,7 @@ export default function DashboardModule({
                   placeholder="搜尋交易中車牌、型號..."
                   value={dashSearchAction}
                   onChange={(e) => setDashSearchAction(e.target.value)}
-                  className="w-full h-10 xl:h-auto bg-slate-50 xl:bg-white/80 border border-slate-200/90 rounded-xl xl:rounded-lg pl-9 xl:pl-8 pr-8 xl:pr-6 py-1 text-sm xl:text-xs font-medium outline-none focus:border-amber-500 focus:bg-white transition-all min-w-0"
+                  className="w-full h-9 xl:h-auto bg-slate-50 xl:bg-white/80 border border-slate-200/90 rounded-xl xl:rounded-lg pl-9 xl:pl-8 pr-8 xl:pr-6 py-1 text-sm xl:text-xs font-medium outline-none focus:border-amber-500 focus:bg-white transition-all min-w-0"
                 />
                 {dashSearchAction && (
                   <button type="button" onClick={() => setDashSearchAction('')} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 touch-manipulation">
@@ -930,7 +936,7 @@ export default function DashboardModule({
               </div>
             </div>
 
-            <div className="p-2.5 space-y-2.5 w-full min-w-0">
+            <div className="p-2 md:p-2.5 space-y-2 md:space-y-2.5 w-full min-w-0">
               {filteredActionCars.map(car => renderDashboardCard(car))}
               {filteredActionCars.length === 0 && (
                 <div className="text-center py-10 text-slate-400 text-xs flex flex-col items-center">
