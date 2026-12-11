@@ -1,3 +1,4 @@
+/* src/app/globals.css */
 @tailwind base;
 @tailwind components;
 @tailwind utilities;
@@ -5,19 +6,24 @@
 /* ========================================================
    ★★★ 原生 App 沉浸式全螢幕設定 (基礎共用) ★★★ 
 ======================================================== */
+:root {
+  --safe-top: env(safe-area-inset-top, 0px);
+  --safe-bottom: env(safe-area-inset-bottom, 0px);
+  --safe-left: env(safe-area-inset-left, 0px);
+  --safe-right: env(safe-area-inset-right, 0px);
+}
+
 html, body {
-  /* 1. 絕對鎖定物理邊界：改用 100% 與動態高度變數，避免橫直向旋轉產生白縫 */
   position: fixed;
   top: 0; left: 0; right: 0; bottom: 0;
   width: 100%;
   height: var(--app-height, 100dvh);
   overflow: hidden;
 
-  /* 預設深色(配合載入畫面)，讓 JS 可以接管變色，達成平滑漸變 */
-  background-color: #020617; 
-  transition: background-color 0.4s ease-in-out; 
+  /* ★ 統一為 Apple Grouped 柔和灰藍底色，徹底消除手機版黑底灰卡斷層 */
+  background-color: #F2F4F8;
+  transition: background-color 0.3s ease-in-out;
   
-  /* 防止 iPhone Safari 橡皮筋效應、文字自動放大與選取反白 */
   overscroll-behavior: none;
   -webkit-overflow-scrolling: touch;
   -webkit-text-size-adjust: 100%;
@@ -27,7 +33,6 @@ html, body {
   -webkit-touch-callout: none;
 }
 
-/* 確保 Next.js / React 根節點也 100% 絕對填滿物理螢幕 */
 #__next, body > div:first-child {
   position: absolute;
   inset: 0;
@@ -36,20 +41,18 @@ html, body {
   overflow: hidden;
 }
 
-/* 確保輸入框依然可以正常打字同複製 (非常重要！) */
-input, textarea, [contenteditable="true"] {
+input, textarea, select, [contenteditable="true"] {
   -webkit-user-select: auto;
   user-select: auto;
 }
 
 /* ========================================================
-   ★ 終極自適應引擎：基於容器實際剩餘寬度 (Intrinsic Grid)
-   供 Dashboard / 智能圖庫 / 財務面板共用，不依賴死板 md:/lg:
+   ★ 自適應容器網格 (Intrinsic Bento Grid)
 ======================================================== */
 .auto-grid-stats {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(min(100%, 185px), 1fr));
-  gap: 0.75rem;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 165px), 1fr));
+  gap: 0.65rem;
 }
 
 .auto-grid-panels {
@@ -65,8 +68,40 @@ input, textarea, [contenteditable="true"] {
 }
 
 /* ========================================================
-   ★ Windows 系統自動降維 (Graceful Degradation) 
-   解決 Chrome 硬件加速導致的毛玻璃與半透明層破圖問題
+   ★ 觸控設備專屬升級 (嚴格隔離桌面滑鼠版：僅 .is-touch-device 生效)
+======================================================== */
+html.is-touch-device {
+  /* 1. 防止 iOS 點擊輸入框時畫面自動放大亂跳，並提供舒適觸控熱區 */
+  input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
+  select,
+  textarea {
+    font-size: 15px !important;
+  }
+}
+
+@media (max-width: 1279px) and (pointer: coarse) {
+  .touch-ctl {
+    min-height: 42px !important;
+  }
+  /* 修復日期框在 iOS 空白時無顯示與黑底黑字問題 */
+  input[type="date"] {
+    min-height: 40px;
+    color-scheme: light;
+  }
+}
+
+/* ★ 修復深色區塊（如中港 3 個月兜圈看板）內 <input type="date"> 黑底黑字隱形問題 */
+.bg-slate-900 input[type="date"],
+.bg-slate-950 input[type="date"],
+.bg-\[\#090E17\] input[type="date"] {
+  background-color: rgba(255, 255, 255, 0.14) !important;
+  color: #ffffff !important;
+  border: 1px solid rgba(255, 255, 255, 0.28) !important;
+  color-scheme: dark !important;
+}
+
+/* ========================================================
+   ★ Windows 系統自動降維 (Graceful Degradation)
 ======================================================== */
 .is-windows .backdrop-blur-sm,
 .is-windows .backdrop-blur-md,
@@ -101,31 +136,20 @@ input, textarea, [contenteditable="true"] {
 }
 
 /* ========================================================
-   ★ iPhone Duo 展開模式：Tesla 沉浸式滿版適配 (嚴格隔離)
+   ★ iPhone Duo 展開模式（直立 & 橫向雙模式滿版工作台）
 ======================================================== */
 html.is-iphone-duo,
 html.is-iphone-duo body,
 html.is-iphone-duo #__next,
-html.is-iphone-duo body > div:first-child,
-html.is-iphone-duo main {
-  background-color: #f1f5f9 !important;
+html.is-iphone-duo body > div:first-child {
+  background-color: #F2F4F8 !important;
 }
 
-html.is-iphone-duo body > div:first-child,
-html.is-iphone-duo #__next {
-  position: absolute !important;
-  inset: 0 !important;
-  width: 100% !important;
-  height: 100% !important;
+/* 隱藏滾動條雜訊但保留順滑觸控滾動 */
+.scrollbar-hide::-webkit-scrollbar {
+  display: none;
 }
-
-html.is-iphone-duo main {
-  padding-right: max(0.5rem, calc(env(safe-area-inset-right) * 0.2)) !important;
-  padding-bottom: max(1rem, env(safe-area-inset-bottom)) !important;
-}
-
-html.is-iphone-duo .fixed.bottom-6.right-4,
-html.is-iphone-duo .fixed.bottom-6.md\:right-6 {
-  right: 24px !important;
-  bottom: max(1.5rem, env(safe-area-inset-bottom)) !important;
+.scrollbar-hide {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
 }
