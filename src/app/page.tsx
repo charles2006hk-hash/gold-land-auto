@@ -589,7 +589,14 @@ const Sidebar = ({ activeTab, setActiveTab, isMobileMenuOpen, setIsMobileMenuOpe
                     </div>
                  )}
             </div>
-            <button onClick={() => setIsMobileMenuOpen(false)} className="md:hidden absolute top-[max(1rem,env(safe-area-inset-top))] right-4 text-slate-400 hover:text-white z-50"><X size={24} /></button>
+            <button 
+                type="button"
+                onClick={() => setIsMobileMenuOpen(false)} 
+                className="xl:hidden absolute top-[max(0.85rem,env(safe-area-inset-top))] right-3 w-10 h-10 flex items-center justify-center rounded-xl bg-white/10 text-slate-300 hover:text-white active:bg-white/20 z-50 touch-manipulation"
+                aria-label="關閉選單"
+            >
+                <X size={22} />
+            </button>
           </div>
         </>
     );
@@ -1126,7 +1133,7 @@ export default function GoldLandAutoDMS() {
 
       const isDarkMode = !staffId || isDataSyncing;
       
-      const themeColor = isDarkMode ? '#020617' : '#f1f5f9'; 
+      const themeColor = isDarkMode ? '#020617' : '#F2F4F8'; 
 
       let metaTheme = document.querySelector('meta[name="theme-color"]');
       if (metaTheme) {
@@ -1252,6 +1259,11 @@ useEffect(() => {
             'Tesla': ['Model 3', 'Model Y', 'Model S', 'Model X']
         },
         colors: ['White', 'Black', 'Silver', 'Grey', 'Blue', 'Red', 'Pearl White', 'Metallic Grey'],
+        interiorColors: ['黑 (Black)', '米 (Beige)', '啡 (Brown)', '紅 (Red)', '白 (White)', '灰 (Grey)'],
+        warrantyTypes: ['5年/10萬公里 (原廠全車)', '8年/16萬公里 (原廠 EV)', '3個月引擎波箱保固', '現狀交收 (As-Is)'],
+        lenders: ['OCBC 華僑銀行', '恆生銀行', '大新銀行', '上商銀行', '股東墊資'],
+        partners: ['行家盤', '寄賣客戶'],
+        salesAddonItems: ['牌費', '牌費+首次登記費', '過戶費', '文件費', '驗車費', '上會手續費', '汽車保險'],
         expenseTypes: [
             { name: '維修費', defaultCompany: '捷信車房', defaultAmount: 0, defaultDays: '0' },
             { name: '美容費', defaultCompany: '3M美容中心', defaultAmount: 0, defaultDays: '0' },
@@ -1520,11 +1532,15 @@ useEffect(() => {
                       ...defaultSettings, 
                       ...dbData,          
                       
-                      warrantyTypes: dbData.warrantyTypes?.length ? dbData.warrantyTypes : defaultSettings.warrantyTypes,
-                      expenseTypes: dbData.expenseTypes?.length ? dbData.expenseTypes : defaultSettings.expenseTypes,
-                      expenseCompanies: dbData.expenseCompanies?.length ? dbData.expenseCompanies : defaultSettings.expenseCompanies,
-                      cbItems: dbData.cbItems?.length ? dbData.cbItems : defaultSettings.cbItems,
-                      cbInstitutions: dbData.cbInstitutions?.length ? dbData.cbInstitutions : defaultSettings.cbInstitutions,
+                      interiorColors: (dbData as any).interiorColors?.length ? (dbData as any).interiorColors : (defaultSettings as any).interiorColors,
+                    warrantyTypes: dbData.warrantyTypes?.length ? dbData.warrantyTypes : defaultSettings.warrantyTypes,
+                    lenders: (dbData as any).lenders?.length ? (dbData as any).lenders : (defaultSettings as any).lenders,
+                    partners: (dbData as any).partners?.length ? (dbData as any).partners : (defaultSettings as any).partners,
+                    salesAddonItems: (dbData as any).salesAddonItems?.length ? (dbData as any).salesAddonItems : (defaultSettings as any).salesAddonItems,
+                    expenseTypes: dbData.expenseTypes?.length ? dbData.expenseTypes : defaultSettings.expenseTypes,
+                    expenseCompanies: dbData.expenseCompanies?.length ? dbData.expenseCompanies : defaultSettings.expenseCompanies,
+                    cbItems: dbData.cbItems?.length ? dbData.cbItems : defaultSettings.cbItems,
+                    cbInstitutions: dbData.cbInstitutions?.length ? dbData.cbInstitutions : defaultSettings.cbInstitutions,
                       
                       models: (() => {
                           const merged: Record<string, string[]> = { ...defaultSettings.models };
@@ -2774,7 +2790,7 @@ const deleteVehicle = async (id: string) => {
   };
 
   return (
-      <div className="fixed inset-0 flex text-slate-900 font-sans overflow-hidden bg-[#020617] md:bg-slate-50 z-0 print:static print:h-auto print:w-auto print:block print:overflow-visible print:bg-white">
+      <div className="fixed inset-0 flex text-slate-900 font-sans overflow-hidden bg-[#F2F4F8] xl:bg-slate-50 z-0 print:static print:h-auto print:w-auto print:block print:overflow-visible print:bg-white">
           
           <div className="absolute top-[-10%] left-[-10%] w-[60%] h-[60%] bg-blue-400/40 rounded-full blur-[140px] pointer-events-none -z-10 print:hidden"></div>
           <div className="absolute bottom-[-10%] right-[-10%] w-[50%] h-[50%] bg-purple-400/30 rounded-full blur-[120px] pointer-events-none -z-10 print:hidden"></div>
@@ -2819,16 +2835,38 @@ const deleteVehicle = async (id: string) => {
       />
            
       {/* 🚀 移除了 main 的 transition-all 動畫 */}
-      <main className="flex-1 w-full h-full min-w-0 min-h-0 flex flex-col relative overflow-hidden bg-transparent pt-[env(safe-area-inset-top)] pb-[env(safe-area-inset-bottom)] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] xl:p-8 xl:rounded-l-2xl print:m-0 print:p-0 print:overflow-visible print:block">
+      <main className="flex-1 w-full h-full min-w-0 min-h-0 flex flex-col relative overflow-hidden bg-transparent pb-[calc(4.75rem+env(safe-area-inset-bottom))] xl:pb-8 xl:p-8 xl:rounded-l-2xl print:m-0 print:p-0 print:overflow-visible print:block">
         
-        <div className="xl:hidden flex items-center justify-between bg-white/60 backdrop-blur-xl border-b border-white/50 px-3 pb-2 pt-2 shadow-[0_4px_20px_rgba(0,0,0,0.03)] print:hidden flex-none -mx-2 mb-2 z-20">
-            <button onClick={() => setIsMobileMenuOpen(true)} className="text-slate-700 hover:bg-slate-100 p-1.5 rounded-lg transition-colors"><Menu size={28} /></button>
-            <span className="font-bold text-lg text-slate-800 tracking-tight">Gold Land Auto</span>
-            {/* ★ 修復：儀表板在 md 以上已有內建鈴鐺，避免重複顯示 */}
-            <div className={`flex-shrink-0 scale-110 mr-1 ${activeTab === 'dashboard' ? 'md:hidden' : ''}`}>
-                <SmartNotificationCenter inventory={visibleInventory} settings={settings} triggerSmartPrint={triggerSmartPrint} currentUser={currentUser} databaseReminders={databaseReminders} />
+        {/* ★ 手機 & iPhone Duo 頂部導航列：自動貼齊頂部盡頭並避開右上角時間/電量圓環，桌面 xl 隱藏 */}
+        <div className="xl:hidden flex items-center justify-between bg-white/95 backdrop-blur-xl border-b border-slate-200/80 pt-[max(0.6rem,env(safe-area-inset-top))] pb-2.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(1rem,env(safe-area-inset-right))] shadow-xs print:hidden flex-none mb-2 z-20">
+            <button 
+                type="button"
+                onClick={() => setIsMobileMenuOpen(true)} 
+                className="w-11 h-11 flex items-center justify-center text-slate-700 hover:bg-slate-100 active:bg-slate-200 rounded-xl transition-colors touch-manipulation"
+                aria-label="開啟選單"
+            >
+                <Menu size={26} />
+            </button>
+            <span className="font-black text-base sm:text-lg text-slate-800 tracking-tight">Gold Land Auto</span>
+            <div className={`w-11 h-11 flex items-center justify-center flex-shrink-0 ${activeTab === 'dashboard' ? 'md:hidden' : ''}`}>
+                <SmartNotificationCenter 
+                    inventory={visibleInventory} 
+                    settings={settings} 
+                    triggerSmartPrint={triggerSmartPrint} 
+                    currentUser={currentUser} 
+                    databaseReminders={databaseReminders}
+                    dbEntries={dbEntries}
+                    setActiveTab={setActiveTab}
+                    setEditingVehicle={setEditingVehicle}
+                    setEditingEntry={setEditingEntry}
+                    setIsDbEditing={setIsDbEditing}
+                    setActiveCbVehicleId={setActiveCbVehicleId}
+                />
             </div>
         </div>
+
+        {/* 內容包裹層補回手機左右安全邊距，桌面 xl 無額外邊距 */}
+        <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden pl-[max(0.65rem,env(safe-area-inset-left))] pr-[max(0.65rem,env(safe-area-inset-right))] xl:px-0">
 
         {isPreviewMode && (
           <div className="fixed top-0 left-0 right-0 bg-slate-800 text-white p-3 md:p-4 flex flex-col md:flex-row justify-between items-center z-50 shadow-xl print:hidden gap-3">
@@ -3254,14 +3292,14 @@ const deleteVehicle = async (id: string) => {
             </div>
         )}
 
-         </div>       
+         </div>  
+         </div>
       </main>
 
+      {/* 1. 桌面版專用 (xl 以上顯示)：保留原本右下角 FAB 懸浮按鈕 */}
       {staffId && !editingVehicle && activeTab !== 'inventory_add' && !isPreviewMode && activeTab !== 'cross_border' && (
-          <div className="fixed bottom-6 right-4 md:right-6 z-[45] flex flex-col items-end gap-3 print:hidden pointer-events-none">
-              
+          <div className="hidden xl:flex fixed bottom-6 right-6 z-[45] flex-col items-end gap-3 print:hidden pointer-events-none">
               <div className={`flex flex-col gap-3 items-end transition-all duration-300 origin-bottom ${isFabMenuOpen ? 'scale-y-100 opacity-100 mb-2 pointer-events-auto' : 'scale-y-0 opacity-0 pointer-events-none'}`}>
-                  
                   <div className="flex items-center gap-3 group">
                       <span className="bg-slate-800 text-white text-xs px-2.5 py-1.5 rounded-lg shadow-lg opacity-0 group-hover:opacity-100 transition-opacity font-bold">試車牌 (T牌) 打卡</span>
                       <button 
@@ -3296,6 +3334,85 @@ const deleteVehicle = async (id: string) => {
                   )}
               </button>
           </div>
+      )}
+
+      {/* 2. 手機 & iPhone Duo 專屬 (xl 以下顯示)：貼齊螢幕底端盡頭的觸控優先 Tools Bar */}
+      {staffId && !editingVehicle && activeTab !== 'inventory_add' && !isPreviewMode && (
+          <nav className="xl:hidden fixed bottom-0 inset-x-0 z-[45] bg-white/95 backdrop-blur-2xl border-t border-slate-200/90 pt-1.5 pb-[max(0.55rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] flex items-center justify-around shadow-[0_-6px_24px_rgba(15,23,42,0.06)] print:hidden">
+              <button
+                  type="button"
+                  onClick={() => setActiveTab('dashboard')}
+                  className={`flex flex-col items-center justify-center min-w-[50px] min-h-[44px] px-1.5 rounded-xl touch-manipulation transition-colors ${activeTab === 'dashboard' ? 'text-blue-600 font-black bg-blue-50/80' : 'text-slate-500 font-semibold'}`}
+              >
+                  <LayoutDashboard size={20} />
+                  <span className="text-[10px] mt-0.5 leading-none">儀表板</span>
+              </button>
+
+              <button
+                  type="button"
+                  onClick={() => setActiveTab('inventory')}
+                  className={`flex flex-col items-center justify-center min-w-[50px] min-h-[44px] px-1.5 rounded-xl touch-manipulation transition-colors ${activeTab === 'inventory' ? 'text-blue-600 font-black bg-blue-50/80' : 'text-slate-500 font-semibold'}`}
+              >
+                  <Car size={20} />
+                  <span className="text-[10px] mt-0.5 leading-none">車庫</span>
+              </button>
+
+              <button
+                  type="button"
+                  onClick={() => setActiveTab('create_doc')}
+                  className={`flex flex-col items-center justify-center min-w-[50px] min-h-[44px] px-1.5 rounded-xl touch-manipulation transition-colors ${activeTab === 'create_doc' ? 'text-blue-600 font-black bg-blue-50/80' : 'text-slate-500 font-semibold'}`}
+              >
+                  <FileText size={20} />
+                  <span className="text-[10px] mt-0.5 leading-none">開單</span>
+              </button>
+
+              {/* 中央突出：快速入庫 */}
+              <button
+                  type="button"
+                  onClick={() => { setEditingVehicle({} as Vehicle); setActiveTab('inventory_add'); }}
+                  className="flex items-center justify-center w-11 h-11 rounded-2xl bg-slate-900 text-white shadow-md active:scale-95 touch-manipulation mx-0.5 flex-shrink-0"
+                  title="新增入庫"
+              >
+                  <Plus size={22} />
+              </button>
+
+              {/* iPhone Duo 展開寬屏 (>640px) 自動額外展開「中港」與「財務」直達按鈕 */}
+              <button
+                  type="button"
+                  onClick={() => setActiveTab('cross_border')}
+                  className={`hidden sm:flex flex-col items-center justify-center min-w-[50px] min-h-[44px] px-1.5 rounded-xl touch-manipulation transition-colors ${activeTab === 'cross_border' ? 'text-indigo-600 font-black bg-indigo-50/80' : 'text-slate-500 font-semibold'}`}
+              >
+                  <Globe size={20} />
+                  <span className="text-[10px] mt-0.5 leading-none">中港</span>
+              </button>
+
+              <button
+                  type="button"
+                  onClick={() => setActiveTab('reports')}
+                  className={`hidden sm:flex flex-col items-center justify-center min-w-[50px] min-h-[44px] px-1.5 rounded-xl touch-manipulation transition-colors ${activeTab === 'reports' ? 'text-blue-600 font-black bg-blue-50/80' : 'text-slate-500 font-semibold'}`}
+              >
+                  <Briefcase size={20} />
+                  <span className="text-[10px] mt-0.5 leading-none">財務</span>
+              </button>
+
+              <button
+                  type="button"
+                  onClick={() => setIsTPlateModalOpen(true)}
+                  className="flex flex-col items-center justify-center min-w-[50px] min-h-[44px] px-1.5 rounded-xl text-emerald-600 font-bold active:bg-emerald-50 touch-manipulation"
+              >
+                  <Car size={20} />
+                  <span className="text-[10px] mt-0.5 leading-none">T牌</span>
+              </button>
+
+              <button
+                  type="button"
+                  onClick={() => setIsTeamHubOpen(true)}
+                  className="flex flex-col items-center justify-center min-w-[50px] min-h-[44px] px-1.5 rounded-xl text-indigo-600 font-bold active:bg-indigo-50 touch-manipulation"
+              >
+                  <MessageCircle size={20} />
+                  <span className="text-[10px] mt-0.5 leading-none">協作</span>
+              </button>
+          </nav>
       )}
 
       {isTPlateModalOpen && (
