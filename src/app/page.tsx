@@ -1149,12 +1149,31 @@ export default function GoldLandAutoDMS() {
 
   useEffect(() => {
       if (currentUser && !hasInitialized) {
-          setActiveTab('settings'); 
-          
+          const params = typeof window !== 'undefined' ? new URLSearchParams(window.location.search) : null;
+          const targetTab = params?.get('tab') as any;
+          const targetAction = params?.get('action');
+
+          setActiveTab('settings');
           setTimeout(() => {
-              setActiveTab('dashboard');
-              setHasInitialized(true); 
-          }, 10);
+              const validTabs = ['dashboard', 'inventory', 'create_doc', 'settings', 'reports', 'cross_border', 'business', 'database', 'media_center', 'import_orders', 'company_ledger'];
+              if (targetTab && validTabs.includes(targetTab)) {
+                  setActiveTab(targetTab);
+              } else {
+                  setActiveTab('dashboard');
+              }
+
+              // ★ 響應 iPhone Duo 原生工具列捷徑動作
+              if (targetAction === 'add_vehicle') {
+                  setEditingVehicle({} as Vehicle);
+                  setActiveTab('inventory_add');
+              } else if (targetAction === 'tplate') {
+                  setIsTPlateModalOpen(true);
+              } else if (targetAction === 'teamhub') {
+                  setIsTeamHubOpen(true);
+              }
+
+              setHasInitialized(true);
+          }, 15);
       }
   }, [currentUser, hasInitialized]);
 
@@ -2860,10 +2879,10 @@ const deleteVehicle = async (id: string) => {
       />
            
       {/* 🚀 移除了 main 的 transition-all 動畫 */}
-      <main className="flex-1 h-full min-w-0 min-h-0 flex flex-col relative overflow-hidden bg-transparent pr-[max(3.75rem,env(safe-area-inset-right))] sm:pr-0 pb-[max(0.35rem,env(safe-area-inset-bottom))] sm:pb-[calc(3.65rem+env(safe-area-inset-bottom))] xl:p-8 xl:rounded-l-2xl print:m-0 print:p-0 print:overflow-visible print:block">
+      <main className="flex-1 h-full min-w-0 min-h-0 flex flex-col relative overflow-hidden bg-transparent pr-[env(safe-area-inset-right)] pb-[env(safe-area-inset-bottom)] sm:pb-[calc(3.5rem+env(safe-area-inset-bottom))] xl:p-8 xl:rounded-l-2xl print:m-0 print:p-0 print:overflow-visible print:block">
         
-        {/* 頂部導航列 */}
-        <div className="xl:hidden relative w-full flex items-center justify-between bg-white/95 backdrop-blur-xl border-b border-slate-200/80 pt-[max(0.35rem,env(safe-area-inset-top))] pb-1.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-2.5 sm:pr-[max(0.75rem,env(safe-area-inset-right))] shadow-2xs print:hidden flex-none mb-1.5 z-20">
+        {/* 頂部 Bar：100% 貼齊主顯示區，不再自切黑邊 */}
+        <div className="xl:hidden relative w-full flex items-center justify-between bg-white/95 backdrop-blur-xl border-b border-slate-200/80 pt-[max(0.35rem,env(safe-area-inset-top))] pb-1.5 pl-[max(0.75rem,env(safe-area-inset-left))] pr-3 shadow-2xs print:hidden flex-none mb-1.5 z-20">
             <button 
                 type="button"
                 onClick={() => setIsMobileMenuOpen(true)} 
@@ -2894,8 +2913,9 @@ const deleteVehicle = async (id: string) => {
             </div>
         </div>
 
-        {/* 內容包裹層：合起時不重複累加 safe-area-right，展開橫向時自動避開右側電量環 */}
-        <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden pl-[max(0.5rem,env(safe-area-inset-left))] pr-2 sm:pl-[max(0.65rem,env(safe-area-inset-left))] sm:pr-[max(0.65rem,env(safe-area-inset-right))] xl:px-0">
+        {/* 內容包裹層：100% 還給車輛卡片，不再被假工具列擠壓 */}
+        <div className="flex-1 flex flex-col min-h-0 min-w-0 overflow-hidden pl-[max(0.6rem,env(safe-area-inset-left))] pr-2.5 xl:px-0">
+          
         {isPreviewMode && (
           <div className="fixed top-0 left-0 right-0 bg-slate-800 text-white p-3 md:p-4 flex flex-col md:flex-row justify-between items-center z-50 shadow-xl print:hidden gap-3">
             <div className="font-bold flex items-center text-sm md:text-base"><FileText className="mr-2" /> 預覽文件</div>
@@ -3324,7 +3344,7 @@ const deleteVehicle = async (id: string) => {
          </div>
       </main>
 
-      {/* 1. 桌面版專用 (xl 以上顯示)：保留原本右下角 FAB 懸浮按鈕 */}
+      {/* 1. 桌面版專用 (xl 以上顯示)：100% 保留原本右下角 FAB 懸浮按鈕 */}
       {staffId && !editingVehicle && activeTab !== 'inventory_add' && !isPreviewMode && activeTab !== 'cross_border' && (
           <div className="hidden xl:flex fixed bottom-6 right-6 z-[45] flex-col items-end gap-3 print:hidden pointer-events-none">
               <div className={`flex flex-col gap-3 items-end transition-all duration-300 origin-bottom ${isFabMenuOpen ? 'scale-y-100 opacity-100 mb-2 pointer-events-auto' : 'scale-y-0 opacity-0 pointer-events-none'}`}>
@@ -3364,87 +3384,61 @@ const deleteVehicle = async (id: string) => {
           </div>
       )}
 
-      {/* 2. 手機 & iPhone Duo 專屬 (xl 以下顯示)：貼齊螢幕底端盡頭的觸控優先 Tools Bar */}
-    {/* 2A. iPhone Duo 合起來 (< 640px)：直接嵌入右側黑色狀態欄區域 (避開上方時間與電量圓環) */}
+      {/* 2A. 原生右側安全區無縫投射層：撤除自建 3.75rem 假黑條與黑底，寬度嚴格等於系統 safe-area-inset-right（0px 時自動隱藏不佔主畫面 1px；合起時由 manifest.json shortcuts 整合進系統工具列） */}
       {staffId && !editingVehicle && activeTab !== 'inventory_add' && !isPreviewMode && (
-        <aside className="sm:hidden fixed top-0 right-0 bottom-0 w-[max(3.75rem,env(safe-area-inset-right))] z-[45] bg-[#090E17] border-l border-white/10 pt-[26dvh] pb-[max(0.75rem,env(safe-area-inset-bottom))] px-1 flex flex-col items-center justify-center print:hidden">
-          <div className="flex-1 w-full flex flex-col items-center justify-center gap-1.5 overflow-y-auto scrollbar-hide">
-            <button
-              type="button"
-              onClick={() => setActiveTab('dashboard')}
-              className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center shrink-0 touch-manipulation transition-colors ${activeTab === 'dashboard' ? 'bg-yellow-500 text-black font-black shadow-md' : 'text-slate-300 active:bg-white/10'}`}
-            >
-              <LayoutDashboard size={17} />
-              <span className="text-[9px] leading-none mt-1">主頁</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('inventory')}
-              className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center shrink-0 touch-manipulation transition-colors ${activeTab === 'inventory' ? 'bg-yellow-500 text-black font-black shadow-md' : 'text-slate-300 active:bg-white/10'}`}
-            >
-              <Car size={17} />
-              <span className="text-[9px] leading-none mt-1">車庫</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('create_doc')}
-              className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center shrink-0 touch-manipulation transition-colors ${activeTab === 'create_doc' ? 'bg-yellow-500 text-black font-black shadow-md' : 'text-slate-300 active:bg-white/10'}`}
-            >
-              <FileText size={17} />
-              <span className="text-[9px] leading-none mt-1">開單</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => { setEditingVehicle({} as Vehicle); setActiveTab('inventory_add'); }}
-              className="w-11 h-11 rounded-xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-md active:scale-95 touch-manipulation my-0.5"
-              title="新增入庫"
-            >
-              <Plus size={20} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('cross_border')}
-              className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center shrink-0 touch-manipulation transition-colors ${activeTab === 'cross_border' ? 'bg-yellow-500 text-black font-black shadow-md' : 'text-slate-300 active:bg-white/10'}`}
-            >
-              <Globe size={17} />
-              <span className="text-[9px] leading-none mt-1">中港</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setActiveTab('reports')}
-              className={`w-11 h-11 rounded-xl flex flex-col items-center justify-center shrink-0 touch-manipulation transition-colors ${activeTab === 'reports' ? 'bg-yellow-500 text-black font-black shadow-md' : 'text-slate-300 active:bg-white/10'}`}
-            >
-              <Briefcase size={17} />
-              <span className="text-[9px] leading-none mt-1">財務</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsTPlateModalOpen(true)}
-              className="w-11 h-11 rounded-xl text-emerald-400 active:bg-emerald-500/20 flex flex-col items-center justify-center shrink-0 touch-manipulation"
-            >
-              <Car size={17} />
-              <span className="text-[9px] leading-none mt-1 font-bold">T牌</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setIsTeamHubOpen(true)}
-              className="w-11 h-11 rounded-xl text-indigo-400 active:bg-indigo-500/20 flex flex-col items-center justify-center shrink-0 touch-manipulation"
-            >
-              <MessageCircle size={17} />
-              <span className="text-[9px] leading-none mt-1 font-bold">協作</span>
-            </button>
-          </div>
-        </aside>
+        <div className="sm:hidden fixed top-0 right-0 bottom-0 w-[env(safe-area-inset-right,0px)] overflow-hidden z-[45] bg-transparent pt-[34dvh] pb-4 flex flex-col items-center justify-center gap-2 print:hidden">
+          <button
+            type="button"
+            onClick={() => setActiveTab('dashboard')}
+            className={`w-11 h-11 rounded-2xl flex flex-col items-center justify-center shrink-0 touch-manipulation transition-all ${activeTab === 'dashboard' ? 'bg-yellow-500 text-black font-black' : 'text-white/80 active:bg-white/15'}`}
+          >
+            <LayoutDashboard size={18} />
+            <span className="text-[9px] leading-none mt-1">主頁</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('inventory')}
+            className={`w-11 h-11 rounded-2xl flex flex-col items-center justify-center shrink-0 touch-manipulation transition-all ${activeTab === 'inventory' ? 'bg-yellow-500 text-black font-black' : 'text-white/80 active:bg-white/15'}`}
+          >
+            <Car size={18} />
+            <span className="text-[9px] leading-none mt-1">車庫</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setActiveTab('create_doc')}
+            className={`w-11 h-11 rounded-2xl flex flex-col items-center justify-center shrink-0 touch-manipulation transition-all ${activeTab === 'create_doc' ? 'bg-yellow-500 text-black font-black' : 'text-white/80 active:bg-white/15'}`}
+          >
+            <FileText size={18} />
+            <span className="text-[9px] leading-none mt-1">開單</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => { setEditingVehicle({} as Vehicle); setActiveTab('inventory_add'); }}
+            className="w-11 h-11 rounded-2xl bg-blue-600 text-white flex items-center justify-center shrink-0 shadow-md active:scale-95 touch-manipulation"
+            title="新增入庫"
+          >
+            <Plus size={20} />
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsTPlateModalOpen(true)}
+            className="w-11 h-11 rounded-2xl text-emerald-400 active:bg-white/15 flex flex-col items-center justify-center shrink-0 touch-manipulation"
+          >
+            <Car size={18} />
+            <span className="text-[9px] leading-none mt-1 font-bold">T牌</span>
+          </button>
+          <button
+            type="button"
+            onClick={() => setIsTeamHubOpen(true)}
+            className="w-11 h-11 rounded-2xl text-indigo-400 active:bg-white/15 flex flex-col items-center justify-center shrink-0 touch-manipulation"
+          >
+            <MessageCircle size={18} />
+            <span className="text-[9px] leading-none mt-1 font-bold">協作</span>
+          </button>
+        </div>
       )}
 
-      {/* 2B. iPhone Duo 打開後 (sm 以上至 xl 以下)：貼齊物理底端的全捷徑工具列 */}
+      {/* 2B. iPhone Duo 展開模式 (sm 以上至 xl 以下)：貼齊物理底端的橫向全捷徑工具列 */}
       {staffId && !editingVehicle && activeTab !== 'inventory_add' && !isPreviewMode && (
         <nav className="hidden sm:flex xl:hidden fixed bottom-0 left-0 right-0 z-[45] bg-white/98 backdrop-blur-2xl border-t border-slate-200/90 pt-1 pb-[max(0.4rem,env(safe-area-inset-bottom))] pl-[max(0.5rem,env(safe-area-inset-left))] pr-[max(0.5rem,env(safe-area-inset-right))] items-center justify-around overflow-x-auto scrollbar-hide shadow-[0_-4px_20px_rgba(15,23,42,0.06)] print:hidden">
           <button type="button" onClick={() => setActiveTab('dashboard')} className={`flex flex-col items-center justify-center min-w-[52px] h-11 px-1.5 rounded-xl shrink-0 touch-manipulation ${activeTab === 'dashboard' ? 'text-blue-600 font-black bg-blue-50' : 'text-slate-500 font-semibold'}`}>
