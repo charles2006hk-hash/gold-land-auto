@@ -1,22 +1,39 @@
 {
+  "id": "/",
   "name": "金田汽車 DMS",
   "short_name": "金田 DMS",
+  "description": "Vehicle Management System for Gold Land Auto",
   "start_url": "/",
+  "scope": "/",
   "display": "standalone",
-  "background_color": "#f1f5f9", 
-  "theme_color": "#f1f5f9",
+  "display_override": ["window-controls-overlay", "standalone"],
+  "orientation": "any",
+  "background_color": "#F2F4F8",
+  "theme_color": "#F2F4F8",
   "icons": [
     {
       "src": "/GL_APPLOGO.png",
       "sizes": "192x192",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/GL_APPLOGO.png",
+      "sizes": "192x192",
+      "type": "image/png",
+      "purpose": "maskable"
     },
     {
       "src": "/GL_APPLOGO.png",
       "sizes": "512x512",
       "type": "image/png",
-      "purpose": "any maskable"
+      "purpose": "any"
+    },
+    {
+      "src": "/GL_APPLOGO.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "maskable"
     }
   ],
   "share_target": {
@@ -33,5 +50,49 @@
         }
       ]
     }
-  }
+  },
+  "shortcuts": [
+    {
+      "name": "快速入庫 (+新車)",
+      "short_name": "新增入庫",
+      "url": "/?action=add_vehicle",
+      "icons": [{ "src": "/GL_APPLOGO.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "T牌 極速打卡",
+      "short_name": "T牌打卡",
+      "url": "/?action=tplate",
+      "icons": [{ "src": "/GL_APPLOGO.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "車輛庫存管理",
+      "short_name": "車庫",
+      "url": "/?tab=inventory",
+      "icons": [{ "src": "/GL_APPLOGO.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "開單系統",
+      "short_name": "開單",
+      "url": "/?tab=create_doc",
+      "icons": [{ "src": "/GL_APPLOGO.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "中港業務管家",
+      "short_name": "中港",
+      "url": "/?tab=cross_border",
+      "icons": [{ "src": "/GL_APPLOGO.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "財務總覽",
+      "short_name": "財務",
+      "url": "/?tab=reports",
+      "icons": [{ "src": "/GL_APPLOGO.png", "sizes": "192x192", "type": "image/png" }]
+    },
+    {
+      "name": "團隊協作對話",
+      "short_name": "協作",
+      "url": "/?action=teamhub",
+      "icons": [{ "src": "/GL_APPLOGO.png", "sizes": "192x192", "type": "image/png" }]
+    }
+  ]
 }
