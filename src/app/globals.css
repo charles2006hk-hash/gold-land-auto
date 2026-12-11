@@ -4,26 +4,31 @@
 @tailwind utilities;
 
 /* ========================================================
-   ★★★ 原生 App 沉浸式全螢幕設定 (基礎共用) ★★★ 
+   ★★★ 原生 App 沉浸式全螢幕設定（直立 / 橫向 / 折疊屏共用） ★★★
 ======================================================== */
 :root {
   --safe-top: env(safe-area-inset-top, 0px);
   --safe-bottom: env(safe-area-inset-bottom, 0px);
   --safe-left: env(safe-area-inset-left, 0px);
   --safe-right: env(safe-area-inset-right, 0px);
+  --app-height: 100dvh;
+  --app-width: 100vw;
 }
 
-html, body {
-  position: fixed;
-  top: 0; left: 0; right: 0; bottom: 0;
-  width: 100%;
+html,
+body {
+  margin: 0;
+  padding: 0;
+  width: var(--app-width, 100vw);
   height: var(--app-height, 100dvh);
+  max-width: 100%;
+  max-height: 100dvh;
   overflow: hidden;
 
-  /* ★ 統一為 Apple Grouped 柔和灰藍底色，徹底消除手機版黑底灰卡斷層 */
+  /* ★ 統一為 Apple Grouped 柔和灰藍底色，融合卡片避免黑底斷層 */
   background-color: #F2F4F8;
-  transition: background-color 0.3s ease-in-out;
-  
+  transition: background-color 0.25s ease-in-out;
+
   overscroll-behavior: none;
   -webkit-overflow-scrolling: touch;
   -webkit-text-size-adjust: 100%;
@@ -33,15 +38,22 @@ html, body {
   -webkit-touch-callout: none;
 }
 
-#__next, body > div:first-child {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
+#__next,
+body > div:first-child {
+  position: relative;
+  width: var(--app-width, 100vw);
+  height: var(--app-height, 100dvh);
+  max-width: 100%;
+  max-height: 100dvh;
   overflow: hidden;
+  background-color: #F2F4F8;
 }
 
-input, textarea, select, [contenteditable="true"] {
+/* 確保所有可輸入與可選取元件在觸控裝置上正常運作 */
+input,
+textarea,
+select,
+[contenteditable="true"] {
   -webkit-user-select: auto;
   user-select: auto;
 }
@@ -68,24 +80,25 @@ input, textarea, select, [contenteditable="true"] {
 }
 
 /* ========================================================
-   ★ 觸控設備專屬升級 (嚴格隔離桌面滑鼠版：僅 .is-touch-device 生效)
+   ★ 觸控設備專屬升級（嚴格隔離桌面滑鼠版：僅 .is-touch-device 生效）
 ======================================================== */
 html.is-touch-device {
-  /* 1. 防止 iOS 點擊輸入框時畫面自動放大亂跳，並提供舒適觸控熱區 */
+  /* 16px 字體可防止 iOS Safari 聚焦輸入框時自動放大，同時維持清晰可讀 */
   input:not([type="checkbox"]):not([type="radio"]):not([type="range"]),
   select,
   textarea {
-    font-size: 15px !important;
+    font-size: 16px !important;
   }
 }
 
 @media (max-width: 1279px) and (pointer: coarse) {
   .touch-ctl {
-    min-height: 42px !important;
+    min-height: 44px !important;
   }
-  /* 修復日期框在 iOS 空白時無顯示與黑底黑字問題 */
+
+  /* 修復日期輸入框在觸控裝置的高度與淺色外觀 */
   input[type="date"] {
-    min-height: 40px;
+    min-height: 42px;
     color-scheme: light;
   }
 }
@@ -98,6 +111,22 @@ html.is-touch-device {
   color: #ffffff !important;
   border: 1px solid rgba(255, 255, 255, 0.28) !important;
   color-scheme: dark !important;
+}
+
+/* ========================================================
+   ★ iPhone Duo 展開模式（直立 & 橫向雙模式滿版工作台與邊角安全避讓）
+======================================================== */
+html.is-iphone-duo,
+html.is-iphone-duo body,
+html.is-iphone-duo #__next,
+html.is-iphone-duo body > div:first-child {
+  background-color: #F2F4F8 !important;
+}
+
+/* 橫向展開時收斂上下內距並完整保留左右 Safe Area（避開角落圓環與關閉鍵） */
+html.is-iphone-duo.is-landscape [data-duo-safe-pad="true"] {
+  padding-left: max(0.75rem, env(safe-area-inset-left, 0px)) !important;
+  padding-right: max(0.75rem, env(safe-area-inset-right, 0px)) !important;
 }
 
 /* ========================================================
@@ -133,16 +162,6 @@ html.is-touch-device {
 
 .is-windows .bg-black\/60 {
   background-color: rgba(0, 0, 0, 0.85) !important;
-}
-
-/* ========================================================
-   ★ iPhone Duo 展開模式（直立 & 橫向雙模式滿版工作台）
-======================================================== */
-html.is-iphone-duo,
-html.is-iphone-duo body,
-html.is-iphone-duo #__next,
-html.is-iphone-duo body > div:first-child {
-  background-color: #F2F4F8 !important;
 }
 
 /* 隱藏滾動條雜訊但保留順滑觸控滾動 */
