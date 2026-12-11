@@ -7,7 +7,7 @@ import {
   CheckCircle, Car, Share2, Check, Calendar, Building2
 } from 'lucide-react';
 import { 
-  Vehicle, DatabaseEntry, SystemSettings, Payment, CrossBorderTask 
+  Vehicle, DatabaseEntry, SystemSettings
 } from '@/types';
 import { Firestore, doc, updateDoc } from 'firebase/firestore';
 
@@ -81,7 +81,6 @@ const calcVehicleFinancials = (car: any) => {
     ? 0
     : Math.max(0, roundMoney(costPrice - acqPaid - acqOffset));
 
- 
   // 6. 未付維修與雜費成本 vs 已轉行家總帳成本
   const unpaidExpsAmt = car.status === 'Withdrawn' ? 0 : roundMoney(
     (car.expenses || []).reduce((sum: number, e: any) => {
@@ -89,7 +88,7 @@ const calcVehicleFinancials = (car: any) => {
       return sum + (isUnpaid ? (Number(e.amount) || 0) : 0);
     }, 0)
   );
-  // ★ 新增：追蹤「已轉行家總帳 (Transferred)」的金額，避免儀表板與車輛內頁對不上
+  // ★ 追蹤「已轉行家總帳 (Transferred)」的金額，確保儀表板與車輛內頁口徑一致
   const transferredExpsAmt = car.status === 'Withdrawn' ? 0 : roundMoney(
     (car.expenses || []).reduce((sum: number, e: any) => {
       const isTransferred = e.status === 'Transferred' && !e.isIncludedInPrice && e.paymentMethod !== 'Included';
@@ -112,13 +111,11 @@ const calcVehicleFinancials = (car: any) => {
     pendingCbTotal,       // 對應「中港待收」
     acqPayableBalance,    // 對應「欠車價」
     totalUnpaidCost,      // 對應「未付成本」
-    transferredExpsAmt    // ★ 新增：對應「已轉總帳」
+    transferredExpsAmt    // 對應「已轉總帳」
   };
 };
 
-// ★ 核心修復 1：iOS/折疊屏終極防塌陷 Hook
-// 旋轉螢幕時，瀏覽器的動畫會有 200-300ms 的過渡期。
-// 我們透過連續的三次觸發，強制瀏覽器在動畫結束後，重新計算正確的 100% 寬高與 Safe Area。
+// ★ iOS / 折疊屏終極防塌陷 Hook：旋轉螢幕動畫結束後強制重算 100% 寬高與 Safe Area
 function useViewportSync() {
   useEffect(() => {
     const syncViewport = () => {
@@ -198,7 +195,6 @@ export default function DashboardModule({
   triggerSmartPrint,
 }: DashboardModuleProps) {
   
-  // ★ 啟動防塌陷同步
   useViewportSync();
 
   const [isAlertExpanded, setIsAlertExpanded] = useState(false);
@@ -338,13 +334,13 @@ export default function DashboardModule({
   );
 
   // ============================================================================
-  // 3. 卡片渲染邏輯 
+  // 3. 卡片渲染邏輯（觸控模式純白高融合 + 桌面 xl: 100% 維持毛玻璃原貌）
   // ============================================================================
   const getInventoryAging = (car: any) => {
     if (!car.stockInDate) return null;
     const start = new Date(car.stockInDate).getTime();
     let end = new Date().getTime();
-    let prefix = car.status === 'Sold' ? '售出耗時' : '在庫';
+    const prefix = car.status === 'Sold' ? '售出耗時' : '在庫';
     if (car.status === 'Sold') {
       if (!car.stockOutDate) return null;
       end = new Date(car.stockOutDate).getTime();
@@ -361,17 +357,17 @@ export default function DashboardModule({
 
   const renderDashboardCard = (car: any) => {
     const getLicenseFeeText = (expiryDateStr: string | null | undefined) => {
-        if (!expiryDateStr) return '無牌費';
-        const today = new Date();
-        today.setHours(0, 0, 0, 0); 
-        const expDate = new Date(expiryDateStr);
-        expDate.setHours(0, 0, 0, 0);
-        const diffTime = expDate.getTime() - today.getTime();
-        const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
-        if (diffDays < 0) return '無牌費';
-        if (diffDays === 0) return '今日到期';
-        const months = Math.ceil(diffDays / 30);
-        return `牌費 ${months} 個月`;
+      if (!expiryDateStr) return '無牌費';
+      const today = new Date();
+      today.setHours(0, 0, 0, 0); 
+      const expDate = new Date(expiryDateStr);
+      expDate.setHours(0, 0, 0, 0);
+      const diffTime = expDate.getTime() - today.getTime();
+      const diffDays = Math.ceil(diffTime / (1000 * 60 * 60 * 24));
+      if (diffDays < 0) return '無牌費';
+      if (diffDays === 0) return '今日到期';
+      const months = Math.ceil(diffDays / 30);
+      return `牌費 ${months} 個月`;
     };
 
     const getLogisticsBadge = (vehicleData: any) => {
@@ -404,7 +400,6 @@ export default function DashboardModule({
     };
 
     const logisticsBadge = getLogisticsBadge(car);
-    // ★ 統一呼叫對齊後的單車財務計算引擎
     const fin = calcVehicleFinancials(car);
 
     const baseThumbUrl = primaryImages[car.id] || (car.photos && car.photos.length > 0 ? car.photos[0] : null);
@@ -439,7 +434,7 @@ export default function DashboardModule({
       <div 
         key={car.id} 
         onClick={() => setEditingVehicle(car)} 
-        className="flex items-center w-full box-border overflow-hidden bg-white/60 backdrop-blur-md p-2.5 md:p-3 rounded-2xl border border-white/80 shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:bg-white/90 hover:shadow-[0_8px_24px_rgba(59,130,246,0.08)] hover:border-blue-300/50 cursor-pointer transition-all duration-300 group relative active:scale-[0.98] h-[110px] md:h-[124px]"
+        className="flex items-center w-full box-border overflow-hidden bg-white xl:bg-white/60 xl:backdrop-blur-md p-2.5 md:p-3 rounded-2xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-[0_2px_12px_rgba(0,0,0,0.03)] hover:bg-white/95 hover:shadow-[0_8px_24px_rgba(59,130,246,0.08)] hover:border-blue-300/60 cursor-pointer transition-all duration-200 group relative active:scale-[0.99] touch-manipulation h-[112px] md:h-[124px]"
       >
         <div className="h-full aspect-[4/3] rounded-lg overflow-hidden relative flex-shrink-0 bg-slate-100 border border-slate-200/50 shadow-inner flex items-center justify-center">
           {thumbUrl ? (
@@ -457,15 +452,17 @@ export default function DashboardModule({
         </div>
 
         <div className="ml-2.5 flex-1 min-w-0 flex flex-col h-full justify-between py-0.5 relative">
+          {/* ★ 觸控模式擴大至 40x40px 並內縮避開卡片邊角，防止誤觸打開詳情 */}
           <button 
+            type="button"
             onClick={(e) => { e.stopPropagation(); setShareCleanMode(false); setShareVehicle(car); }} 
-            className="absolute -top-1 -right-1 p-2 text-slate-300 hover:text-blue-600 hover:bg-blue-50 rounded-full transition-all z-10 bg-white/50"
+            className="absolute -top-1 -right-1 w-10 h-10 xl:w-auto xl:h-auto xl:p-2 flex items-center justify-center text-slate-400 xl:text-slate-300 hover:text-blue-600 hover:bg-blue-50 active:bg-blue-100 rounded-full transition-all z-10 bg-slate-50/80 xl:bg-white/50 touch-manipulation"
             title="產生對客推介單"
           >
-            <Share2 size={14}/>
+            <Share2 size={15} className="xl:w-3.5 xl:h-3.5" />
           </button>
 
-          <div className="w-full pr-6 flex flex-col gap-1">
+          <div className="w-full pr-9 xl:pr-6 flex flex-col gap-1">
             <div className="font-bold text-[13px] md:text-sm text-slate-800 leading-tight truncate w-full">
               {car.year} {car.make} {car.model}
             </div>
@@ -491,7 +488,7 @@ export default function DashboardModule({
             )}
           </div>
 
-          <div className="flex justify-between items-end w-full gap-2 border-t border-slate-50 pt-1.5 mt-auto">
+          <div className="flex justify-between items-end w-full gap-2 border-t border-slate-100 xl:border-slate-50 pt-1.5 mt-auto">
             <div className="flex items-baseline gap-1.5 whitespace-nowrap leading-none pb-0.5 shrink-0">
               <span className="font-black text-[15px] md:text-base text-slate-800 tracking-tight">
                 {formatCurrency(fin.netDisplayPrice)}
@@ -507,75 +504,72 @@ export default function DashboardModule({
             </div>
             
             <div className="flex items-center justify-end min-w-0 overflow-x-auto scrollbar-hide flex-nowrap gap-1 pb-0.5 ml-auto">
-                {(() => {
-                  const badges = [];
-                  if (fin.carPaymentsReceived > 0 && fin.carReceivableBalance > 1) {
-                    badges.push(
-                      <span key="dep" className="text-[8px] text-emerald-600 bg-emerald-50 border border-emerald-200 px-1.5 py-[2px] rounded-[3px] leading-none font-bold shrink-0 whitespace-nowrap">
-                        有訂 / 部份已付
-                      </span>
-                    );
-                  }
-                  if (logisticsBadge) {
-                    badges.push(
-                      <span key="log" className={`text-[9px] px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm border whitespace-nowrap font-bold shrink-0 ${logisticsBadge.color}`}>
-                        {logisticsBadge.text}
-                      </span>
-                    );
-                  }
-                  
-                  if (fin.acqPayableBalance > 1) {
-                    badges.push(
-                      <span key="acq" className="text-[9px] text-red-600 bg-red-50 border border-red-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
-                        欠車價 <span className="font-mono ml-1">{formatCurrency(fin.acqPayableBalance)}</span>
-                      </span>
-                    );
-                  }
-                  if (fin.totalUnpaidCost > 1) {
-                    badges.push(
-                      <span key="unpaid" className="text-[10px] text-orange-600 bg-orange-50 border border-orange-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
-                        <span className="mr-1 opacity-80 text-[8px] font-sans">未付成本</span><span className="font-mono">{formatCurrency(fin.totalUnpaidCost)}</span>
-                      </span>
-                    );
-                  }
-                  if (fin.pendingCbTotal > 1) {
-                    badges.push(
-                      <span key="cb" className="text-[10px] text-purple-600 bg-purple-50 border border-purple-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
-                        <span className="mr-1 opacity-80 text-[8px] font-sans">中港待收</span><span className="font-mono">{formatCurrency(fin.pendingCbTotal)}</span>
-                      </span>
-                    );
-                  }
-                  if (fin.carReceivableBalance > 1) {
-                    badges.push(
-                      <span key="bal" className="text-[10px] text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
-                        <span className="mr-1 opacity-80 text-[8px] font-sans">車款待收</span><span className="font-mono">{formatCurrency(fin.carReceivableBalance)}</span>
-                      </span>
-                    );
-                  }
-                  // ★ 新增 1：顯示已轉入行家總帳的金額（解釋內頁的 2 萬差額）
-                  if (fin.transferredExpsAmt > 1) {
-                    badges.push(
-                      <span key="transferred" className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
-                        <span className="mr-1 opacity-80 text-[8px] font-sans">已轉總帳</span><span className="font-mono">{formatCurrency(fin.transferredExpsAmt)}</span>
-                      </span>
-                    );
-                  }
-                  // ★ 新增 2：若款項已全清，但狀態仍停在「已訂 Reserved」，明確提示切換為「已售」以完成歸檔
-                  if (
-                    car.status === 'Reserved' &&
-                    fin.carReceivableBalance <= 1 &&
-                    fin.acqPayableBalance <= 1 &&
-                    fin.totalUnpaidCost <= 1 &&
-                    fin.pendingCbTotal <= 1
-                  ) {
-                    badges.push(
-                      <span key="ready_sold" className="text-[9px] text-emerald-700 bg-emerald-100 border border-emerald-300 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-black shrink-0 animate-pulse">
-                        ✅ 款項已清 · 待轉已售
-                      </span>
-                    );
-                  }
-                  return badges;
-                })()}
+              {(() => {
+                const badges = [];
+                if (fin.carPaymentsReceived > 0 && fin.carReceivableBalance > 1) {
+                  badges.push(
+                    <span key="dep" className="text-[8px] text-emerald-600 bg-emerald-50 border border-emerald-200 px-1.5 py-[2px] rounded-[3px] leading-none font-bold shrink-0 whitespace-nowrap">
+                      有訂 / 部份已付
+                    </span>
+                  );
+                }
+                if (logisticsBadge) {
+                  badges.push(
+                    <span key="log" className={`text-[9px] px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm border whitespace-nowrap font-bold shrink-0 ${logisticsBadge.color}`}>
+                      {logisticsBadge.text}
+                    </span>
+                  );
+                }
+                if (fin.acqPayableBalance > 1) {
+                  badges.push(
+                    <span key="acq" className="text-[9px] text-red-600 bg-red-50 border border-red-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
+                      欠車價 <span className="font-mono ml-1">{formatCurrency(fin.acqPayableBalance)}</span>
+                    </span>
+                  );
+                }
+                if (fin.totalUnpaidCost > 1) {
+                  badges.push(
+                    <span key="unpaid" className="text-[10px] text-orange-600 bg-orange-50 border border-orange-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
+                      <span className="mr-1 opacity-80 text-[8px] font-sans">未付成本</span><span className="font-mono">{formatCurrency(fin.totalUnpaidCost)}</span>
+                    </span>
+                  );
+                }
+                if (fin.pendingCbTotal > 1) {
+                  badges.push(
+                    <span key="cb" className="text-[10px] text-purple-600 bg-purple-50 border border-purple-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
+                      <span className="mr-1 opacity-80 text-[8px] font-sans">中港待收</span><span className="font-mono">{formatCurrency(fin.pendingCbTotal)}</span>
+                    </span>
+                  );
+                }
+                if (fin.carReceivableBalance > 1) {
+                  badges.push(
+                    <span key="bal" className="text-[10px] text-blue-600 bg-blue-50 border border-blue-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
+                      <span className="mr-1 opacity-80 text-[8px] font-sans">車款待收</span><span className="font-mono">{formatCurrency(fin.carReceivableBalance)}</span>
+                    </span>
+                  );
+                }
+                if (fin.transferredExpsAmt > 1) {
+                  badges.push(
+                    <span key="transferred" className="text-[10px] text-indigo-600 bg-indigo-50 border border-indigo-200 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-bold shrink-0">
+                      <span className="mr-1 opacity-80 text-[8px] font-sans">已轉總帳</span><span className="font-mono">{formatCurrency(fin.transferredExpsAmt)}</span>
+                    </span>
+                  );
+                }
+                if (
+                  car.status === 'Reserved' &&
+                  fin.carReceivableBalance <= 1 &&
+                  fin.acqPayableBalance <= 1 &&
+                  fin.totalUnpaidCost <= 1 &&
+                  fin.pendingCbTotal <= 1
+                ) {
+                  badges.push(
+                    <span key="ready_sold" className="text-[9px] text-emerald-700 bg-emerald-100 border border-emerald-300 px-1.5 py-[2px] rounded-[3px] leading-none flex items-center shadow-sm whitespace-nowrap font-black shrink-0 animate-pulse">
+                      ✅ 款項已清 · 待轉已售
+                    </span>
+                  );
+                }
+                return badges;
+              })()}
             </div>
           </div>
         </div>
@@ -584,31 +578,30 @@ export default function DashboardModule({
   };
 
   // ============================================================================
-  // 4. 主渲染 (Render Module Layout)
+  // 4. 主渲染 (Render Module Layout — 桌面 xl: 100% 維持原貌，iPhone Duo 雙欄滿版利用)
   // ============================================================================
   return (
-    <div className="flex flex-col flex-1 h-full overflow-y-auto overflow-x-hidden md:overflow-hidden space-y-3 animate-fade-in relative pb-[calc(env(safe-area-inset-bottom)+12px)] md:pb-0 scrollbar-thin min-w-0 w-full">
-      {/* ★ 核心修復 2：移除所有強硬的高度限制與寫死的 pb-20，改為依賴環境變數與 flex-1，確保容器在任意旋轉下都能 100% 填滿且不溢出 */}
+    <div className="flex flex-col flex-1 h-full overflow-y-auto overflow-x-hidden md:overflow-hidden space-y-2.5 md:space-y-3 animate-fade-in relative pb-4 md:pb-0 scrollbar-thin min-w-0 w-full">
       
       {/* 頂部 Header 與最新通告 / 通知鈴鐺 */}
-      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-3 md:gap-4 flex-none">
-        <h2 className="text-2xl font-bold text-slate-800 whitespace-nowrap">業務儀表板</h2>
+      <div className="flex flex-col md:flex-row justify-between items-start md:items-center gap-2 md:gap-4 flex-none">
+        <h2 className="text-lg md:text-2xl font-black xl:font-bold text-slate-800 whitespace-nowrap tracking-tight">業務儀表板</h2>
         <div className="flex-1 w-full min-w-0 px-0 md:px-4">
           <SmartNewsTicker dbEntries={dbEntries} inventory={inventory} staffId={staffId} currentUser={currentUser} />
         </div>
         <div className="hidden md:block">
           <SmartNotificationCenter 
-              inventory={inventory} 
-              settings={settings} 
-              triggerSmartPrint={triggerSmartPrint} 
-              currentUser={currentUser} 
-              databaseReminders={databaseReminders} 
-              dbEntries={dbEntries}
-              setActiveTab={setActiveTab}
-              setEditingVehicle={setEditingVehicle}
-              setEditingEntry={setEditingEntry}
-              setIsDbEditing={setIsDbEditing}
-              setActiveCbVehicleId={setActiveCbVehicleId}
+            inventory={inventory} 
+            settings={settings} 
+            triggerSmartPrint={triggerSmartPrint} 
+            currentUser={currentUser} 
+            databaseReminders={databaseReminders} 
+            dbEntries={dbEntries}
+            setActiveTab={setActiveTab}
+            setEditingVehicle={setEditingVehicle}
+            setEditingEntry={setEditingEntry}
+            setIsDbEditing={setIsDbEditing}
+            setActiveCbVehicleId={setActiveCbVehicleId}
           />
         </div>
       </div>
@@ -618,12 +611,12 @@ export default function DashboardModule({
         <div className="w-full bg-slate-900 text-white rounded-2xl border border-slate-800 overflow-hidden shadow-sm flex-none transition-all duration-300">
           <div 
             onClick={() => setIsAlertExpanded(!isAlertExpanded)}
-            className="flex items-center justify-between px-4 py-2.5 cursor-pointer hover:bg-slate-800/80 transition-colors"
+            className="flex items-center justify-between px-4 py-2.5 min-h-[44px] xl:min-h-0 cursor-pointer hover:bg-slate-800/80 active:bg-slate-800 transition-colors touch-manipulation"
           >
             <div className="flex items-center gap-2.5 overflow-hidden">
               <div className="flex items-center gap-1.5 bg-red-500/20 text-red-400 px-2.5 py-0.5 rounded-full border border-red-500/30 font-bold text-xs shrink-0">
                 <span>🚨 待辦預警</span>
-                <span className="bg-red-600 text-white px-1.5 py-0.2 rounded-full text-[10px]">
+                <span className="bg-red-600 text-white px-1.5 py-0.5 rounded-full text-[10px] leading-none">
                   {totalUrgentAlerts + totalSoonAlerts}
                 </span>
               </div>
@@ -664,9 +657,13 @@ export default function DashboardModule({
                   placeholder="🔍 搜尋車牌、項目關鍵字..." 
                   value={alertSearchTerm} 
                   onChange={(e) => setAlertSearchTerm(e.target.value)} 
-                  className="w-full bg-slate-900 border border-slate-700 rounded-lg pl-9 pr-8 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-blue-500 transition-colors" 
+                  className="w-full h-10 xl:h-auto bg-slate-900 border border-slate-700 rounded-xl xl:rounded-lg pl-9 pr-8 py-2 text-xs text-white placeholder-slate-500 outline-none focus:border-blue-500 transition-colors" 
                 />
-                {alertSearchTerm && <button onClick={() => setAlertSearchTerm('')} className="absolute right-3 top-1/2 -translate-y-1/2 text-slate-500 hover:text-white"><X size={14}/></button>}
+                {alertSearchTerm && (
+                  <button type="button" onClick={() => setAlertSearchTerm('')} className="absolute right-2.5 top-1/2 -translate-y-1/2 p-1 text-slate-500 hover:text-white touch-manipulation">
+                    <X size={15}/>
+                  </button>
+                )}
               </div>
 
               <div className="grid grid-cols-1 md:grid-cols-3 gap-4">
@@ -677,23 +674,29 @@ export default function DashboardModule({
                   </div>
                   <div className="space-y-1.5 max-h-[220px] overflow-y-auto scrollbar-thin scrollbar-thumb-white/10 pr-1">
                     {filteredLoop.map((car: any) => (
-                      <div key={car.id} className="flex justify-between items-center text-xs p-2 rounded bg-white/5 hover:bg-white/10 transition-colors">
+                      <div key={car.id} className="flex justify-between items-center text-xs p-2 rounded-lg bg-white/5 hover:bg-white/10 transition-colors">
                         <span className="font-bold text-white truncate pr-2">{car.regMark || '未出牌'}</span>
                         <div className="flex items-center gap-2 shrink-0">
                           <span className="text-amber-400 font-mono text-[11px]">剩 {car.diffDays} 天</span>
                           <button 
+                            type="button"
                             onClick={async (e) => {
                               e.stopPropagation();
+                              if (!db) return alert('系統資料庫尚未就緒');
                               if (!confirm(`確定 [${car.regMark || '未出牌'}] 已成功回港打卡嗎？`)) return;
                               try {
-                                await updateDoc(doc(db!, 'artifacts', appId, 'staff', 'CHARLES_data', 'inventory', car.id), { lastOutboundDate: '' });
+                                // ★ 雙欄位同步清空，避免 crossBorder 內部日期殘留導致預警不消失
+                                await updateDoc(doc(db, 'artifacts', appId, 'staff', 'CHARLES_data', 'inventory', car.id), {
+                                  lastOutboundDate: '',
+                                  'crossBorder.lastOutboundDate': ''
+                                });
                                 alert('✅ 已重置兜圈時間。');
-                              } catch { alert('更新失敗'); }
+                              } catch { alert('更新失敗，請檢查帳號權限'); }
                             }}
-                            className="p-1 bg-white/10 hover:bg-emerald-600/50 text-emerald-400 rounded transition-colors"
+                            className="w-9 h-9 xl:w-auto xl:h-auto xl:p-1 flex items-center justify-center bg-white/10 hover:bg-emerald-600/50 active:bg-emerald-600 text-emerald-400 rounded-lg xl:rounded transition-colors touch-manipulation"
                             title="標記為已回港"
                           >
-                            <Check size={12}/>
+                            <Check size={15} className="xl:w-3 xl:h-3" />
                           </button>
                         </div>
                       </div>
@@ -715,7 +718,7 @@ export default function DashboardModule({
                       <div 
                         key={idx} 
                         onClick={() => { setActiveTab('cross_border'); setActiveCbVehicleId(item.vehicleId || item.raw?.id); }}
-                        className={`flex justify-between items-center text-xs p-2 rounded cursor-pointer transition-colors border-l-2 ${
+                        className={`flex justify-between items-center text-xs p-2.5 xl:p-2 rounded-lg xl:rounded cursor-pointer transition-colors border-l-2 touch-manipulation ${
                           item.status === 'expired' 
                             ? 'bg-red-500/10 hover:bg-red-500/20 border-red-500' 
                             : 'bg-white/5 hover:bg-white/10 border-amber-400'
@@ -751,7 +754,7 @@ export default function DashboardModule({
                           else if (item.source === 'ledger') { setActiveTab('company_ledger'); }
                           else { setActiveTab('database'); setEditingEntry(item.raw); setIsDbEditing(true); }
                         }}
-                        className={`flex justify-between items-center text-xs p-2 rounded cursor-pointer transition-colors border-l-2 ${
+                        className={`flex justify-between items-center text-xs p-2.5 xl:p-2 rounded-lg xl:rounded cursor-pointer transition-colors border-l-2 touch-manipulation ${
                           item.status === 'expired' 
                             ? 'bg-red-500/10 hover:bg-red-500/20 border-red-500' 
                             : 'bg-white/5 hover:bg-white/10 border-amber-400'
@@ -775,46 +778,46 @@ export default function DashboardModule({
         </div>
       )}
 
-      {/* 4 格扁平 KPI Cards */}
+      {/* 4 格扁平 KPI Cards（觸控模式純白 Bento 卡片融合 #F2F4F8 底色；桌面 xl: 維持毛玻璃） */}
       <div className="grid grid-cols-2 md:grid-cols-4 gap-2 md:gap-3 flex-none">
-        <div className="bg-white/70 backdrop-blur-md p-2 md:p-3 rounded-lg md:rounded-xl border border-white/80 shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white/90">
+        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md p-3 rounded-2xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
           <div className="absolute top-0 left-0 w-1 h-full bg-yellow-500" />
           <div className="flex items-center justify-between mb-0.5 md:mb-1">
-             <span className="text-[9px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">庫存總值</span>
-             <Car size={12} className="text-yellow-500/50 hidden sm:block" />
+            <span className="text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">庫存總值</span>
+            <Car size={12} className="text-yellow-500/50 hidden sm:block" />
           </div>
           <span className="text-sm sm:text-base md:text-lg lg:text-xl font-black text-slate-800 font-mono truncate tracking-tight">
             {formatCurrency(stats.totalStockValue)}
           </span>
         </div>
         
-        <div className="bg-white/70 backdrop-blur-md p-2 md:p-3 rounded-lg md:rounded-xl border border-white/80 shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white/90">
+        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md p-3 rounded-2xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
           <div className="absolute top-0 left-0 w-1 h-full bg-red-500" />
           <div className="flex items-center justify-between mb-0.5 md:mb-1">
-             <span className="text-[9px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">未付費用</span>
-             <FileCheck size={12} className="text-red-500/50 hidden sm:block" />
+            <span className="text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">未付費用</span>
+            <FileCheck size={12} className="text-red-500/50 hidden sm:block" />
           </div>
           <span className="text-sm sm:text-base md:text-lg lg:text-xl font-black text-red-600 font-mono truncate tracking-tight">
             {formatCurrency(stats.totalPayable)}
           </span>
         </div>
         
-        <div className="bg-white/70 backdrop-blur-md p-2 md:p-3 rounded-lg md:rounded-xl border border-white/80 shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white/90">
+        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md p-3 rounded-2xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
           <div className="absolute top-0 left-0 w-1 h-full bg-blue-500" />
           <div className="flex items-center justify-between mb-0.5 md:mb-1">
-             <span className="text-[9px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">應收尾數</span>
-             <Building2 size={12} className="text-blue-500/50 hidden sm:block" />
+            <span className="text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">應收尾數</span>
+            <Building2 size={12} className="text-blue-500/50 hidden sm:block" />
           </div>
           <span className="text-sm sm:text-base md:text-lg lg:text-xl font-black text-blue-600 font-mono truncate tracking-tight">
             {formatCurrency(stats.totalReceivable)}
           </span>
         </div>
         
-        <div className="bg-white/70 backdrop-blur-md p-2 md:p-3 rounded-lg md:rounded-xl border border-white/80 shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white/90">
+        <div className="bg-white xl:bg-white/70 xl:backdrop-blur-md p-3 rounded-2xl xl:rounded-xl border border-slate-200/90 xl:border-white/80 shadow-xs xl:shadow-sm relative overflow-hidden flex flex-col justify-center transition-all hover:bg-white">
           <div className="absolute top-0 left-0 w-1 h-full bg-emerald-500" />
           <div className="flex items-center justify-between mb-0.5 md:mb-1">
-             <span className="text-[9px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">本月銷售額</span>
-             <Calendar size={12} className="text-emerald-500/50 hidden sm:block" />
+            <span className="text-[10px] md:text-[11px] font-bold text-slate-500 uppercase tracking-wider truncate">本月銷售額</span>
+            <Calendar size={12} className="text-emerald-500/50 hidden sm:block" />
           </div>
           <span className="text-sm sm:text-base md:text-lg lg:text-xl font-black text-emerald-600 font-mono truncate tracking-tight">
             {formatCurrency(stats.totalSoldThisMonth)}
@@ -822,32 +825,36 @@ export default function DashboardModule({
         </div>
       </div>
 
-      <div className="md:hidden sticky top-0 z-40 flex p-1.5 bg-slate-200/90 backdrop-blur-xl rounded-xl mx-1 mt-1 mb-2 shrink-0 shadow-sm border border-white/50">
+      {/* 直立窄屏專用 iOS 分段切換器；iPhone Duo 展開 (>=768px) 自動隱藏並顯示雙欄工作台 */}
+      <div className="md:hidden sticky top-0 z-40 flex p-1 bg-slate-200/90 backdrop-blur-xl rounded-2xl shrink-0 shadow-xs border border-slate-300/50">
         <button 
+          type="button"
           onClick={() => setDashMobileTab('instock')}
-          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex justify-center items-center gap-1.5 ${dashMobileTab === 'instock' ? 'bg-white text-green-700 shadow-sm' : 'text-slate-500'}`}
+          className={`flex-1 min-h-[42px] py-2 text-[13px] font-black rounded-xl transition-all flex justify-center items-center gap-1.5 touch-manipulation ${dashMobileTab === 'instock' ? 'bg-white text-green-700 shadow-xs' : 'text-slate-600'}`}
         >
           在庫待售
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${dashMobileTab === 'instock' ? 'bg-green-100 text-green-700' : 'bg-slate-300 text-slate-500'}`}>{inStockCars.length}</span>
+          <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${dashMobileTab === 'instock' ? 'bg-green-100 text-green-700' : 'bg-slate-300/80 text-slate-600'}`}>{inStockCars.length}</span>
         </button>
         <button 
+          type="button"
           onClick={() => setDashMobileTab('action')}
-          className={`flex-1 py-2 text-xs font-bold rounded-lg transition-all flex justify-center items-center gap-1.5 ${dashMobileTab === 'action' ? 'bg-white text-amber-700 shadow-sm' : 'text-slate-500'}`}
+          className={`flex-1 min-h-[42px] py-2 text-[13px] font-black rounded-xl transition-all flex justify-center items-center gap-1.5 touch-manipulation ${dashMobileTab === 'action' ? 'bg-white text-amber-700 shadow-xs' : 'text-slate-600'}`}
         >
           已訂/待結清
-          <span className={`px-2 py-0.5 rounded-full text-[10px] font-mono ${dashMobileTab === 'action' ? 'bg-amber-100 text-amber-700' : 'bg-slate-300 text-slate-500'}`}>{actionCars.length}</span>
+          <span className={`px-2 py-0.5 rounded-full text-[11px] font-mono ${dashMobileTab === 'action' ? 'bg-amber-100 text-amber-700' : 'bg-slate-300/80 text-slate-600'}`}>{actionCars.length}</span>
         </button>
       </div>
 
-      {/* ★ 核心修復 3：w-full 與 min-w-0 是確保 Flex 子元素不會因為內容過長撐爆父容器的鐵律 */}
+      {/* 雙欄車輛看板區 */}
       <div className="flex flex-col md:flex-row gap-3 md:gap-4 flex-1 shrink-0 overflow-visible md:overflow-hidden min-h-0 mt-1 pb-1 w-full min-w-0 max-w-full">
         
         {/* ==================== 在庫待售看板 ==================== */}
-        <div className={`flex-1 min-w-0 w-full md:w-1/2 flex flex-col bg-white/40 backdrop-blur-xl rounded-2xl border border-white/60 shadow-sm overflow-visible md:overflow-hidden shrink-0 ${dashMobileTab === 'instock' ? 'flex' : 'hidden md:flex'}`}>
+        <div className={`flex-1 min-w-0 w-full md:w-1/2 flex flex-col bg-slate-100/80 md:bg-white/80 xl:bg-white/40 xl:backdrop-blur-xl rounded-2xl border border-slate-200/80 xl:border-white/60 shadow-xs overflow-visible md:overflow-hidden shrink-0 ${dashMobileTab === 'instock' ? 'flex' : 'hidden md:flex'}`}>
           <div className="flex-1 overflow-visible md:overflow-y-auto scrollbar-thin relative pb-4 md:pb-2">
             
-            <div className="sticky top-[52px] md:top-0 z-30 flex items-center justify-between p-3 border-b border-slate-200/50 bg-white/60 backdrop-blur-xl shadow-sm gap-2 min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="sticky top-[54px] md:top-0 z-30 flex items-center justify-between p-2.5 md:p-3 border-b border-slate-200/70 bg-white/95 xl:bg-white/60 backdrop-blur-xl shadow-xs gap-2 min-w-0">
+              {/* 直立窄屏隱藏重複標題，釋放整行寬度給搜尋框；Duo 展開雙欄 (md:) 與桌面正常顯示 */}
+              <div className="hidden md:flex items-center gap-2 min-w-0">
                 <h3 className="font-bold text-slate-800 text-sm flex items-center whitespace-nowrap shrink-0">
                   <Layout className="w-4 h-4 mr-1.5 text-green-600 shrink-0" /> 在庫待售
                 </h3>
@@ -855,13 +862,30 @@ export default function DashboardModule({
                   {filteredInStockCars.length}
                 </span>
               </div>
-              <div className="flex items-center gap-1.5 flex-1 min-w-0 justify-end">
-                <div className="relative w-full max-w-[200px] min-w-0">
-                  <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                  <input type="text" placeholder="搜尋庫存車..." value={dashSearchInStock} onChange={(e) => setDashSearchInStock(e.target.value)} className="w-full bg-white/80 border border-slate-200/80 rounded-lg pl-8 pr-6 py-1 text-xs font-medium outline-none focus:border-green-500 focus:bg-white transition-all min-w-0"/>
-                  {dashSearchInStock && <button onClick={() => setDashSearchInStock('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400"><X className="w-3 h-3" /></button>}
+              <div className="flex items-center gap-2 flex-1 min-w-0 justify-end">
+                <div className="relative w-full md:max-w-[220px] xl:max-w-[200px] min-w-0">
+                  <Search className="w-4 h-4 xl:w-3.5 xl:h-3.5 absolute left-3 xl:left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                  <input
+                    type="text"
+                    placeholder="搜尋庫存車牌、廠牌、型號..."
+                    value={dashSearchInStock}
+                    onChange={(e) => setDashSearchInStock(e.target.value)}
+                    className="w-full h-10 xl:h-auto bg-slate-50 xl:bg-white/80 border border-slate-200/90 rounded-xl xl:rounded-lg pl-9 xl:pl-8 pr-8 xl:pr-6 py-1 text-sm xl:text-xs font-medium outline-none focus:border-green-500 focus:bg-white transition-all min-w-0"
+                  />
+                  {dashSearchInStock && (
+                    <button type="button" onClick={() => setDashSearchInStock('')} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 touch-manipulation">
+                      <X className="w-4 h-4 xl:w-3 xl:h-3" />
+                    </button>
+                  )}
                 </div>
-                <button onClick={() => { setEditingVehicle({} as any); setActiveTab('inventory_add'); }} className="bg-slate-900 hover:bg-slate-800 text-white p-1 rounded-lg shrink-0 transition-colors" title="新增入庫"><Plus className="w-4 h-4" /></button>
+                <button
+                  type="button"
+                  onClick={() => { setEditingVehicle({} as any); setActiveTab('inventory_add'); }}
+                  className="w-10 h-10 xl:w-auto xl:h-auto bg-slate-900 hover:bg-slate-800 active:scale-95 text-white xl:p-1.5 rounded-xl xl:rounded-lg shrink-0 flex items-center justify-center transition-all touch-manipulation"
+                  title="新增入庫"
+                >
+                  <Plus className="w-5 h-5 xl:w-4 xl:h-4" />
+                </button>
               </div>
             </div>
 
@@ -877,11 +901,11 @@ export default function DashboardModule({
         </div>
 
         {/* ==================== 已訂與待結清看板 ==================== */}
-        <div className={`flex-1 min-w-0 w-full md:w-1/2 flex flex-col bg-white/40 backdrop-blur-xl rounded-2xl border border-white/60 shadow-sm overflow-visible md:overflow-hidden shrink-0 ${dashMobileTab === 'action' ? 'flex' : 'hidden md:flex'}`}>
+        <div className={`flex-1 min-w-0 w-full md:w-1/2 flex flex-col bg-slate-100/80 md:bg-white/80 xl:bg-white/40 xl:backdrop-blur-xl rounded-2xl border border-slate-200/80 xl:border-white/60 shadow-xs overflow-visible md:overflow-hidden shrink-0 ${dashMobileTab === 'action' ? 'flex' : 'hidden md:flex'}`}>
           <div className="flex-1 overflow-visible md:overflow-y-auto scrollbar-thin relative pb-4 md:pb-2">
             
-            <div className="sticky top-[52px] md:top-0 z-30 flex items-center justify-between p-3 border-b border-slate-200/50 bg-white/60 backdrop-blur-xl shadow-sm gap-2 min-w-0">
-              <div className="flex items-center gap-2 min-w-0">
+            <div className="sticky top-[54px] md:top-0 z-30 flex items-center justify-between p-2.5 md:p-3 border-b border-slate-200/70 bg-white/95 xl:bg-white/60 backdrop-blur-xl shadow-xs gap-2 min-w-0">
+              <div className="hidden md:flex items-center gap-2 min-w-0">
                 <h3 className="font-bold text-slate-800 text-sm flex items-center whitespace-nowrap shrink-0">
                   <FileCheck className="w-4 h-4 mr-1.5 text-amber-600 shrink-0" /> 已訂 / 待結清
                 </h3>
@@ -889,10 +913,20 @@ export default function DashboardModule({
                   {filteredActionCars.length}
                 </span>
               </div>
-              <div className="relative flex-1 min-w-0 max-w-[200px] ml-auto">
-                <Search className="w-3.5 h-3.5 absolute left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
-                <input type="text" placeholder="搜尋交易車..." value={dashSearchAction} onChange={(e) => setDashSearchAction(e.target.value)} className="w-full bg-white/80 border border-slate-200/80 rounded-lg pl-8 pr-6 py-1 text-xs font-medium outline-none focus:border-amber-500 focus:bg-white transition-all min-w-0" />
-                {dashSearchAction && <button onClick={() => setDashSearchAction('')} className="absolute right-2 top-1/2 -translate-y-1/2 text-slate-400"><X className="w-3 h-3" /></button>}
+              <div className="relative flex-1 min-w-0 w-full md:max-w-[220px] xl:max-w-[200px] md:ml-auto">
+                <Search className="w-4 h-4 xl:w-3.5 xl:h-3.5 absolute left-3 xl:left-2.5 top-1/2 -translate-y-1/2 text-slate-400" />
+                <input
+                  type="text"
+                  placeholder="搜尋交易中車牌、型號..."
+                  value={dashSearchAction}
+                  onChange={(e) => setDashSearchAction(e.target.value)}
+                  className="w-full h-10 xl:h-auto bg-slate-50 xl:bg-white/80 border border-slate-200/90 rounded-xl xl:rounded-lg pl-9 xl:pl-8 pr-8 xl:pr-6 py-1 text-sm xl:text-xs font-medium outline-none focus:border-amber-500 focus:bg-white transition-all min-w-0"
+                />
+                {dashSearchAction && (
+                  <button type="button" onClick={() => setDashSearchAction('')} className="absolute right-2 top-1/2 -translate-y-1/2 p-1 text-slate-400 hover:text-slate-600 touch-manipulation">
+                    <X className="w-4 h-4 xl:w-3 xl:h-3" />
+                  </button>
+                )}
               </div>
             </div>
 
