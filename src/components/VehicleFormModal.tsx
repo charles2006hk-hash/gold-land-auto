@@ -1842,8 +1842,9 @@ const VehicleFormModal = ({
                 <button type="button" onClick={() => setRightTab('finance')} className={`flex-1 min-w-[74px] h-8 px-2 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 whitespace-nowrap transition-all touch-manipulation ${rightTab === 'finance' ? 'bg-cyan-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600'}`}><Calculator size={12}/>上會計數</button>
             </div>
 
-            {/* ★ 左欄：僅在 lg (>=1024px，即 Duo 橫放雙欄與桌面電腦) 固定於左側；Duo 直立展開與疊起皆走完整寬度分頁，空間瞬間放大 */}
-            <div className={`w-full lg:w-[32%] xl:w-[30%] lg:min-w-[300px] lg:max-w-[400px] bg-[#F2F4F8] xl:bg-slate-200/50 lg:border-r border-slate-300 flex-col flex-1 lg:flex-none min-h-0 overflow-hidden relative order-1 ${rightTab === 'vrd' ? 'flex' : 'hidden lg:flex'}`}>       
+           {/* ★ 左欄：僅在 lg (>=1024px，即 Duo 橫放雙欄與桌面電腦) 固定於左側；Duo 直立展開與疊起皆走完整寬度分頁，空間瞬間放大 */}
+            <div className={`w-full lg:w-[32%] xl:w-[30%] lg:min-w-[300px] lg:max-w-[400px] bg-[#F2F4F8] xl:bg-slate-200/50 lg:border-r border-slate-300 flex-col flex-1 lg:flex-none min-h-0 overflow-hidden relative order-1 ${rightTab === 'vrd' ? 'flex' : 'hidden lg:flex'}`}>
+                {showVrdOverlay && (
                     <div className="absolute inset-0 z-30 bg-white/95 backdrop-blur-sm flex flex-col p-4 md:p-6 animate-in fade-in duration-200">
                         <div className="flex justify-between items-center mb-6 border-b pb-2"><h3 className="font-bold text-lg text-blue-800 flex items-center"><Database size={20} className="mr-2"/> 連動資料庫</h3><button type="button" onClick={() => setShowVrdOverlay(false)} className="p-2 bg-gray-100 rounded-full hover:bg-gray-200"><X size={20}/></button></div>
                         <div className="flex flex-col h-full overflow-hidden pb-10">
@@ -1869,7 +1870,7 @@ const VehicleFormModal = ({
                             <div className="flex-1 overflow-y-auto space-y-2">{vrdResults.map((res, idx) => (<div key={idx} className="bg-blue-50 border border-blue-200 p-3 rounded-xl flex justify-between items-center hover:bg-blue-100"><div><div className="font-bold text-lg text-slate-800">{res.plateNoHK || res.regNo}</div><div className="text-xs text-slate-600">{res.manufactureYear} {res.make} {res.model}</div></div><button type="button" onClick={() => applyVrdData(res)} className="bg-green-500 text-white px-4 py-2 rounded-lg font-bold text-xs flex-none">導入</button></div>))}</div>
                         </div>
                     </div>
-                 )}
+                )}
 
                  <div className="flex-1 overflow-y-auto p-3 md:p-4 space-y-4 scrollbar-thin">
 
