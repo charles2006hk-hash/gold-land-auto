@@ -3285,6 +3285,7 @@ const deleteVehicle = async (id: string) => {
                   COMPANY_INFO={COMPANY_INFO}
                   currentUser={currentUser} 
                   allSalesDocs={allSalesDocs} 
+                  settings={settings}
               />
           )}
           
