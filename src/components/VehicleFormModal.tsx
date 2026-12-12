@@ -99,7 +99,7 @@ const COMPACT_CARD = "bg-white rounded-2xl xl:rounded-xl border border-slate-200
 const COMPACT_CARD_HEADER = "px-3.5 xl:px-4 py-2.5 bg-slate-50/90 border-b border-slate-200/80 flex flex-wrap items-center justify-between gap-2";
 const COMPACT_LABEL = "block text-[10px] font-bold text-slate-400 uppercase tracking-wider mb-1 xl:mb-0.5 truncate";
 // ★ 核心：INPUT_BASE 不含 w-full，觸控端 44px 高、桌面端 xl 維持 32px (h-8)
-const INPUT_BASE = "h-11 xl:h-8 px-3 xl:px-2.5 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-xl xl:rounded-lg text-[15px] xl:text-xs font-bold text-slate-800 outline-none transition-all";
+const INPUT_BASE = "h-9 xl:h-8 px-2.5 bg-slate-50 hover:bg-white focus:bg-white border border-slate-200 focus:border-blue-500 focus:ring-2 focus:ring-blue-100 rounded-lg text-[13px] xl:text-xs font-bold text-slate-800 outline-none transition-all";
 const COMPACT_INPUT = `w-full ${INPUT_BASE}`;
 
 const VehicleFormModal = ({ 
@@ -1119,7 +1119,7 @@ const VehicleFormModal = ({
         }
     }, [acqForeignPrice, acqLocalChargesForeign, acqExchangeRate, acqPortFee, acqA1Price, acqType]);
 
-    const totalAcqPaid = acqPayments.reduce((sum, p) => sum + Number(p.amount), 0);
+    const totalAcqPaid = roundMoney(acqPayments.reduce((sum, p) => sum + (Number(p.amount) || 0), 0));
     const acqOffsetAmount = acqType === 'Local' ? Number(acqOffsetStr.replace(/,/g, '')) : 0;
     
     const baseCost = roundMoney(Number(costStr.replace(/,/g, '')) || 0);
@@ -1758,75 +1758,69 @@ const VehicleFormModal = ({
 
 
     return (
-      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-0 md:p-4 overflow-hidden w-full">
-        <div className="bg-[#F2F4F8] xl:bg-slate-100 md:rounded-2xl shadow-2xl w-full max-w-[100vw] overflow-hidden md:max-w-[98vw] xl:max-w-[1500px] h-full md:h-[92vh] flex flex-col border-0 md:border border-slate-600 relative">
+      <div className="fixed inset-0 bg-black/70 backdrop-blur-sm flex items-center justify-center z-50 p-0 xl:p-4 overflow-hidden w-full">
+        <div className="bg-[#F2F4F8] xl:bg-slate-100 xl:rounded-2xl shadow-2xl w-full max-w-[100vw] xl:max-w-[1500px] h-full xl:h-[92vh] flex flex-col border-0 xl:border border-slate-600 relative overflow-hidden">
           
-          {/* ★ 頂部深色 Header：自動避開右上角時間/電量圓環，邊角返回與關閉鍵升級 44x44px 獨立熱區 */}
-          <div className="bg-slate-900 text-white pt-[max(0.65rem,env(safe-area-inset-top))] pb-3 pl-[max(0.75rem,env(safe-area-inset-left))] pr-[max(0.85rem,env(safe-area-inset-right))] xl:px-5 xl:py-3.5 flex justify-between items-center flex-none shadow-md z-20 w-full">
-            <div className="flex items-center gap-2.5 min-w-0">
+          {/* ★ 頂部纖薄 Header：壓縮上下內距，為下方表單騰出最大可視空間 */}
+          <div className="bg-slate-900 text-white pt-[max(0.4rem,env(safe-area-inset-top))] pb-2 pl-[max(0.65rem,env(safe-area-inset-left))] pr-[max(0.75rem,env(safe-area-inset-right))] xl:px-5 xl:py-3.5 flex justify-between items-center flex-none shadow-md z-20 w-full">
+            <div className="flex items-center gap-2 min-w-0">
                 <button
                     type="button"
                     onClick={handleClose}
-                    className="md:hidden w-11 h-11 flex items-center justify-center rounded-xl bg-white/10 active:bg-white/20 text-white shrink-0 touch-manipulation"
+                    className="lg:hidden w-9 h-9 flex items-center justify-center rounded-xl bg-white/10 active:bg-white/20 text-white shrink-0 touch-manipulation"
                     aria-label="返回"
                 >
-                    <ChevronLeft size={26} />
+                    <ChevronLeft size={22} />
                 </button>
                 {isNew ? (
                     <div className="flex items-center gap-2">
-                        <div className="p-2 bg-yellow-500 rounded-lg text-black"><Car size={22} /></div>
-                        <h2 className="text-lg md:text-xl font-bold">車輛入庫</h2>
+                        <div className="p-1.5 bg-yellow-500 rounded-lg text-black"><Car size={18} /></div>
+                        <h2 className="text-base xl:text-xl font-bold">車輛入庫</h2>
                     </div>
                 ) : (
-                    <div className="flex items-center gap-2.5 md:gap-4 flex-wrap">
+                    <div className="flex items-center gap-2 xl:gap-4 flex-wrap">
                         <div className="flex flex-col items-start">
                             <span className="text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-0.5 hidden xl:block">Registration</span>
-                            <span className="bg-[#FFD600] text-black border-[3px] border-black font-black font-mono text-lg md:text-2xl px-2.5 py-0.5 rounded-[4px] shadow-sm transform -skew-x-3 leading-tight">{v.regMark || '未出牌'}</span>
+                            <span className="bg-[#FFD600] text-black border-2 xl:border-[3px] border-black font-black font-mono text-base xl:text-2xl px-2 xl:px-2.5 py-0.5 rounded-[4px] shadow-sm transform -skew-x-3 leading-none">{v.regMark || '未出牌'}</span>
                         </div>
                         {v.crossBorder?.mainlandPlate && (
                             <div className="flex flex-col items-start">
                                 <span className="text-[10px] text-slate-400 uppercase tracking-widest font-bold mb-0.5 hidden xl:block">Mainland</span>
-                                <span className={`${v.crossBorder.mainlandPlate.startsWith('粵Z') ? 'bg-black text-white border-white' : 'bg-[#003399] text-white border-white'} border-2 font-bold font-mono text-sm md:text-lg px-2 py-0.5 rounded-[3px] shadow-sm leading-tight`}>{v.crossBorder.mainlandPlate}</span>
+                                <span className={`${v.crossBorder.mainlandPlate.startsWith('粵Z') ? 'bg-black text-white border-white' : 'bg-[#003399] text-white border-white'} border font-bold font-mono text-xs xl:text-lg px-2 py-0.5 rounded-[3px] shadow-sm leading-none`}>{v.crossBorder.mainlandPlate}</span>
                             </div>
                         )}
                     </div>
                 )}
             </div>
 
-            <div className="flex items-center gap-2 md:gap-3 shrink-0">
+            <div className="flex items-center gap-2 shrink-0">
                 {!isNew && (currentStatus === 'Sold' || currentStatus === 'Reserved') && (
-                    <div className="hidden sm:flex bg-slate-800 rounded-xl p-1 border border-slate-700 shadow-inner">
-                        <button type="button" onClick={() => handleRepurchase('own')} className="px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:text-white hover:bg-slate-700 rounded-lg transition-colors flex items-center touch-manipulation">
-                            ♻️ 收回
-                        </button>
-                        <div className="w-px bg-slate-700 mx-1"></div>
-                        <button type="button" onClick={() => handleRepurchase('consignment')} className="px-2.5 py-1.5 text-xs font-bold text-slate-200 hover:text-white hover:bg-slate-700 rounded-lg transition-colors flex items-center touch-manipulation">
-                            🤝 寄賣
-                        </button>
+                    <div className="hidden sm:flex bg-slate-800 rounded-lg p-0.5 border border-slate-700">
+                        <button type="button" onClick={() => handleRepurchase('own')} className="px-2 py-1 text-[11px] font-bold text-slate-200 hover:text-white hover:bg-slate-700 rounded transition-colors">♻️ 收回</button>
+                        <div className="w-px bg-slate-700 mx-0.5"></div>
+                        <button type="button" onClick={() => handleRepurchase('consignment')} className="px-2 py-1 text-[11px] font-bold text-slate-200 hover:text-white hover:bg-slate-700 rounded transition-colors">🤝 寄賣</button>
                     </div>
                 )}
 
-                {/* 手機版頂部快捷儲存鍵（在「基本/VRD」分頁免切換即可一鍵存檔） */}
                 <button
                     type="submit"
                     form="vehicle-edit-form"
-                    className="md:hidden h-10 px-3.5 bg-blue-600 active:bg-blue-700 text-white rounded-xl text-xs font-black flex items-center gap-1 shadow-sm touch-manipulation"
+                    className="lg:hidden h-8 px-3 bg-blue-600 active:bg-blue-700 text-white rounded-lg text-xs font-black flex items-center gap-1 shadow-sm touch-manipulation"
                 >
-                    <Save size={15} /> 儲存
+                    <Save size={14} /> 儲存
                 </button>
 
                 <button
                     type="button"
                     onClick={handleClose}
-                    className="hidden md:flex w-11 h-11 xl:w-9 xl:h-9 items-center justify-center bg-white/10 hover:bg-slate-700 active:bg-slate-600 rounded-xl xl:rounded-full transition-colors touch-manipulation"
+                    className="hidden lg:flex w-9 h-9 items-center justify-center bg-white/10 hover:bg-slate-700 rounded-full transition-colors touch-manipulation"
                     aria-label="關閉視窗"
                 >
-                    <X size={22} />
+                    <X size={20} />
                 </button>
             </div>
           </div>
 
-          {/* ★ 移除原本寫死的 pb-[80px] 懸空死白，改為 min-h-0 內部獨立滾動 */}
           <form 
             id="vehicle-edit-form"
             onSubmit={handleSaveWrapper} 
@@ -1835,21 +1829,21 @@ const VehicleFormModal = ({
                     e.preventDefault();
                 }
             }}
-            className="flex-1 flex flex-col md:flex-row min-h-0 overflow-hidden relative w-full bg-[#F2F4F8] xl:bg-slate-50"
+            className="flex-1 flex flex-col lg:flex-row min-h-0 overflow-hidden relative w-full bg-[#F2F4F8] xl:bg-slate-50 pr-[env(safe-area-inset-right)] pl-[env(safe-area-inset-left)]"
           >
            
-            {/* 手機版頂部 6 分頁網格：40px 觸控熱區，免左右盲滑 */}
-            <div className="md:hidden grid grid-cols-3 sm:grid-cols-6 gap-1 p-1.5 flex-none bg-white border-b border-slate-200 z-30 w-full shadow-2xs">
-                <button type="button" onClick={() => setRightTab('vrd')} className={`min-h-[40px] px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all touch-manipulation ${rightTab === 'vrd' ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100/80 text-slate-600'}`}><FileText size={14}/>基本/VRD</button>
-                <button type="button" onClick={() => setRightTab('sales')} className={`min-h-[40px] px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all touch-manipulation ${rightTab === 'sales' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-slate-100/80 text-slate-600'}`}><DollarSign size={14}/>銷售/收款</button>
-                <button type="button" onClick={() => setRightTab('cost')} className={`min-h-[40px] px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all touch-manipulation ${rightTab === 'cost' ? 'bg-red-600 text-white shadow-xs' : 'bg-slate-100/80 text-slate-600'}`}><DownloadCloud size={14}/>進貨/成本</button>
-                <button type="button" onClick={() => setRightTab('service')} className={`min-h-[40px] px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all touch-manipulation ${rightTab === 'service' ? 'bg-orange-500 text-white shadow-xs' : 'bg-slate-100/80 text-slate-600'}`}><Wrench size={14}/>維修/保養</button>
-                <button type="button" onClick={() => setRightTab('cb')} className={`min-h-[40px] px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all touch-manipulation ${rightTab === 'cb' ? 'bg-purple-600 text-white shadow-xs' : 'bg-slate-100/80 text-slate-600'}`}><Globe size={14}/>中港管家</button>
-                <button type="button" onClick={() => setRightTab('finance')} className={`min-h-[40px] px-2 rounded-xl text-xs font-black flex items-center justify-center gap-1 transition-all touch-manipulation ${rightTab === 'finance' ? 'bg-cyan-600 text-white shadow-xs' : 'bg-slate-100/80 text-slate-600'}`}><Calculator size={14}/>上會計數</button>
+            {/* ★ 觸控單行分頁列 (lg 以下顯示，包含 Duo 疊起與直立展開)：改為單一薄行橫滑/等分，不再分成兩排吃掉高度 */}
+            <div className="lg:hidden flex items-center gap-1 px-2 py-1.5 flex-none bg-white border-b border-slate-200 z-30 w-full overflow-x-auto scrollbar-hide">
+                <button type="button" onClick={() => setRightTab('vrd')} className={`flex-1 min-w-[74px] h-8 px-2 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 whitespace-nowrap transition-all touch-manipulation ${rightTab === 'vrd' ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600'}`}><FileText size={12}/>基本/VRD</button>
+                <button type="button" onClick={() => setRightTab('sales')} className={`flex-1 min-w-[74px] h-8 px-2 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 whitespace-nowrap transition-all touch-manipulation ${rightTab === 'sales' ? 'bg-emerald-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600'}`}><DollarSign size={12}/>銷售/收款</button>
+                <button type="button" onClick={() => setRightTab('cost')} className={`flex-1 min-w-[74px] h-8 px-2 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 whitespace-nowrap transition-all touch-manipulation ${rightTab === 'cost' ? 'bg-red-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600'}`}><DownloadCloud size={12}/>進貨/成本</button>
+                <button type="button" onClick={() => setRightTab('service')} className={`flex-1 min-w-[74px] h-8 px-2 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 whitespace-nowrap transition-all touch-manipulation ${rightTab === 'service' ? 'bg-orange-500 text-white shadow-xs' : 'bg-slate-100 text-slate-600'}`}><Wrench size={12}/>維修/保養</button>
+                <button type="button" onClick={() => setRightTab('cb')} className={`flex-1 min-w-[74px] h-8 px-2 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 whitespace-nowrap transition-all touch-manipulation ${rightTab === 'cb' ? 'bg-purple-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600'}`}><Globe size={12}/>中港管家</button>
+                <button type="button" onClick={() => setRightTab('finance')} className={`flex-1 min-w-[74px] h-8 px-2 rounded-lg text-[11px] font-black flex items-center justify-center gap-1 whitespace-nowrap transition-all touch-manipulation ${rightTab === 'finance' ? 'bg-cyan-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600'}`}><Calculator size={12}/>上會計數</button>
             </div>
 
-            {/* ★ 左欄：將 max-w-[400px] 限定在 md: 以上，確保手機直立模式 100% 滿寬無黑灰邊 */}
-            <div className={`w-full md:w-[34%] lg:w-[30%] md:min-w-[300px] md:max-w-[400px] bg-[#F2F4F8] xl:bg-slate-200/50 md:border-r border-slate-300 flex-col flex-1 md:flex-none min-h-0 overflow-hidden relative order-1 ${rightTab === 'vrd' ? 'flex' : 'hidden md:flex'}`}> {showVrdOverlay && (
+            {/* ★ 左欄：僅在 lg (>=1024px，即 Duo 橫放雙欄與桌面電腦) 固定於左側；Duo 直立展開與疊起皆走完整寬度分頁，空間瞬間放大 */}
+            <div className={`w-full lg:w-[32%] xl:w-[30%] lg:min-w-[300px] lg:max-w-[400px] bg-[#F2F4F8] xl:bg-slate-200/50 lg:border-r border-slate-300 flex-col flex-1 lg:flex-none min-h-0 overflow-hidden relative order-1 ${rightTab === 'vrd' ? 'flex' : 'hidden lg:flex'}`}>       
                     <div className="absolute inset-0 z-30 bg-white/95 backdrop-blur-sm flex flex-col p-4 md:p-6 animate-in fade-in duration-200">
                         <div className="flex justify-between items-center mb-6 border-b pb-2"><h3 className="font-bold text-lg text-blue-800 flex items-center"><Database size={20} className="mr-2"/> 連動資料庫</h3><button type="button" onClick={() => setShowVrdOverlay(false)} className="p-2 bg-gray-100 rounded-full hover:bg-gray-200"><X size={20}/></button></div>
                         <div className="flex flex-col h-full overflow-hidden pb-10">
@@ -2192,115 +2186,111 @@ const VehicleFormModal = ({
             </div>
 
             {/* ================= 右側欄 (Tabs System) ================= */}
-            <div className={`w-full flex-1 flex-col h-full min-h-0 bg-[#F2F4F8] xl:bg-slate-50 overflow-hidden order-2 min-w-0 ${rightTab !== 'vrd' ? 'flex' : 'hidden md:flex'}`}> 
-                <div className="flex flex-wrap items-center justify-between gap-4 p-4 md:px-6 md:pt-6 bg-white flex-none border-t md:border-t-0 border-slate-200 w-full">
-                    <div className="flex flex-wrap bg-slate-100 rounded-lg p-1 border border-slate-200 shadow-inner w-full md:w-auto min-h-[44px]">
-                        <input type="hidden" name="status" value={currentStatus} />
-                        <input type="hidden" name="pendingDate" value={statusDates['Pending'] || ''} />
-                        <input type="hidden" name="stockInDate" value={statusDates['In Stock'] || ''} />
-                        <input type="hidden" name="reservedDate" value={statusDates['Reserved'] || ''} />
-                        <input type="hidden" name="stockOutDate" value={statusDates['Sold'] || ''} />
-                        <input type="hidden" name="withdrawnDate" value={statusDates['Withdrawn'] || ''} />
-                        
-                        {(['Pending', 'In Stock', 'Reserved', 'Sold', 'Withdrawn'] as const).map(status => (
-                            <button 
-                                key={status} 
-                                type="button" 
-                                onClick={() => {
-                                    setCurrentStatus(status as any);
-                                    if (!statusDates[status]) {
-                                        let autoDate = new Date().toISOString().split('T')[0];
-                                        if (status === 'Pending' && (v as any).pendingDate) autoDate = (v as any).pendingDate;
-                                        else if (status === 'In Stock' && v.stockInDate) autoDate = v.stockInDate; 
-                                        else if (status === 'Reserved' && v.payments && v.payments.length > 0) {
-                                            const sorted = [...v.payments].sort((a,b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-                                            autoDate = sorted[0].date;
-                                        } 
-                                        else if (status === 'Sold' && v.payments && v.payments.length > 0) {
-                                            const sorted = [...v.payments].sort((a,b) => new Date(a.date).getTime() - new Date(b.date).getTime());
-                                            autoDate = sorted[sorted.length - 1].date;
-                                        }
-                                        setStatusDates(prev => ({...prev, [status]: autoDate}));
-                                    }
-                                }} 
-                                className={`flex-1 md:flex-none px-2 md:px-2.5 py-1.5 rounded-md transition-all flex flex-col items-center justify-center gap-1 ${currentStatus === status ? 'bg-white text-blue-700 shadow border border-slate-200' : 'text-slate-500 hover:text-slate-700 hover:bg-slate-200/50'}`}
-                            >
-                                <span className="font-bold text-[11px]">
-                                    {status === 'Pending' ? '待收' : (status === 'In Stock' ? '在庫' : (status === 'Reserved' ? '已訂' : (status === 'Sold' ? '已售' : '撤回')))}
-                                </span>
-                                {currentStatus === status && (
-                                    <input 
-                                        type="date" value={statusDates[status] || ''} onChange={(e) => setStatusDates({...statusDates, [status]: e.target.value})} onClick={(e) => e.stopPropagation()} 
-                                        className="text-[9px] bg-blue-50 text-blue-700 px-1 py-0.5 rounded outline-none font-mono font-bold cursor-pointer border border-blue-200 shadow-inner w-full text-center"
-                                    />
-                                )}
-                            </button>
-                        ))}
-                    </div>
-                    
-                    <div className="grid grid-cols-2 md:flex items-center gap-2 md:gap-3 w-full md:w-auto">
-                        <label className={`min-h-[42px] xl:min-h-0 flex items-center gap-2 cursor-pointer px-3 py-1.5 rounded-xl xl:rounded-lg border shadow-2xs transition-colors justify-center touch-manipulation ${isPublic ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-slate-50 border-slate-200 text-slate-600 hover:bg-slate-100'}`}>
-                            <Globe size={15} className={isPublic ? 'text-emerald-500' : 'text-slate-400'} />
-                            <span className="text-xs font-bold whitespace-nowrap">官網展示</span>
-                            <input type="checkbox" checked={isPublic} onChange={e => setIsPublic(e.target.checked)} className="accent-emerald-600 w-4 h-4 cursor-pointer"/>
-                        </label>
+            <div className={`w-full flex-1 flex-col h-full min-h-0 bg-white xl:bg-slate-50 overflow-hidden order-2 min-w-0 ${rightTab !== 'vrd' ? 'flex' : 'hidden lg:flex'}`}> 
 
-                        <div className="min-h-[42px] xl:min-h-0 bg-yellow-50 rounded-xl xl:rounded-lg py-1.5 px-2.5 border border-yellow-200 shadow-2xs flex items-center justify-between">
-                            <span className="text-[11px] xl:text-[10px] text-yellow-800 font-bold mr-1.5 whitespace-nowrap"><UserIcon size={13} className="inline mr-0.5"/>負責人:</span>
-                            <select
-                                name="managedBy"
-                                defaultValue={v.id ? (v.managedBy || staffId || '') : (staffId || '')}
-                                className="text-xs font-bold text-slate-800 outline-none bg-transparent min-w-0 truncate"
-                                disabled={!(staffId === 'BOSS' || (currentUser as any)?.modules?.includes('all'))}
-                            >
-                                <option value="">-- 未指派 --</option>
-                                {Array.from(new Set(['BOSS', staffId, v.managedBy, ...(systemUsers || []).map((u: any) => u?.email)].filter(Boolean))).map((email: any) => (
-                                    <option key={email} value={email}>{email}</option>
-                                ))}
-                            </select>
+                {/* ★ 桌面/橫向雙欄專用分頁籤 (lg 以上顯示)：置於最頂部緊接深色 Header，僅佔 38px */}
+                <div className="hidden lg:flex border-b border-slate-200 px-5 gap-5 flex-none bg-slate-50 pt-1.5 overflow-x-auto scrollbar-hide w-full">
+                    <button type="button" onClick={() => setRightTab('sales')} className={`pb-2 px-1.5 text-xs xl:text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${(rightTab === 'sales' || rightTab === 'vrd') ? 'border-green-600 text-green-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}><DollarSign size={15} className="inline mr-1 mb-0.5"/>銷售與收款</button>
+                    <button type="button" onClick={() => setRightTab('cost')} className={`pb-2 px-1.5 text-xs xl:text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${rightTab === 'cost' ? 'border-red-600 text-red-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}><DownloadCloud size={15} className="inline mr-1 mb-0.5"/>進貨與成本</button>
+                    <button type="button" onClick={() => setRightTab('service')} className={`pb-2 px-1.5 text-xs xl:text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${rightTab === 'service' ? 'border-orange-600 text-orange-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}><Wrench size={15} className="inline mr-1 mb-0.5"/>維修與保養</button>
+                    <button type="button" onClick={() => setRightTab('cb')} className={`pb-2 px-1.5 text-xs xl:text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${rightTab === 'cb' ? 'border-purple-600 text-purple-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}><Globe size={15} className="inline mr-1 mb-0.5"/>中港車管家</button>
+                    <button type="button" onClick={() => setRightTab('finance')} className={`pb-2 px-1.5 text-xs xl:text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${rightTab === 'finance' ? 'border-cyan-600 text-cyan-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}><Calculator size={15} className="inline mr-1 mb-0.5"/>💰上會計數</button>
+                </div>
+
+                {/* ★ 單一大滾動容器：狀態列、官網展示、負責人與財務總結條全部放進這裡隨畫面流暢捲動，往下滑時 100% 螢幕都是表單內容，不再遮擋任何欄位！ */}
+                <div className="flex-1 min-h-0 overflow-y-auto p-3 sm:p-4 xl:p-5 bg-[#F2F4F8] xl:bg-white scrollbar-thin relative w-full overflow-x-hidden">
+
+                    {/* 緊湊狀態與負責人控制條（隨頁面捲動不擋視線，sm 以上單行一字排開） */}
+                    <div className="flex flex-wrap items-center justify-between gap-2 p-2 bg-white rounded-xl border border-slate-200/90 shadow-2xs mb-3 w-full">
+                        <div className="flex items-center bg-slate-100 rounded-lg p-0.5 border border-slate-200 w-full sm:w-auto">
+                            <input type="hidden" name="status" value={currentStatus} />
+                            <input type="hidden" name="pendingDate" value={statusDates['Pending'] || ''} />
+                            <input type="hidden" name="stockInDate" value={statusDates['In Stock'] || ''} />
+                            <input type="hidden" name="reservedDate" value={statusDates['Reserved'] || ''} />
+                            <input type="hidden" name="stockOutDate" value={statusDates['Sold'] || ''} />
+                            <input type="hidden" name="withdrawnDate" value={statusDates['Withdrawn'] || ''} />
+                            
+                            {(['Pending', 'In Stock', 'Reserved', 'Sold', 'Withdrawn'] as const).map(status => (
+                                <button 
+                                    key={status} 
+                                    type="button" 
+                                    onClick={() => {
+                                        setCurrentStatus(status as any);
+                                        if (!statusDates[status]) {
+                                            let autoDate = new Date().toISOString().split('T')[0];
+                                            if (status === 'Pending' && (v as any).pendingDate) autoDate = (v as any).pendingDate;
+                                            else if (status === 'In Stock' && v.stockInDate) autoDate = v.stockInDate; 
+                                            else if (status === 'Reserved' && v.payments && v.payments.length > 0) {
+                                                const sorted = [...v.payments].sort((a,b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+                                                autoDate = sorted[0].date;
+                                            } 
+                                            else if (status === 'Sold' && v.payments && v.payments.length > 0) {
+                                                const sorted = [...v.payments].sort((a,b) => new Date(a.date).getTime() - new Date(b.date).getTime());
+                                                autoDate = sorted[sorted.length - 1].date;
+                                            }
+                                            setStatusDates(prev => ({...prev, [status]: autoDate}));
+                                        }
+                                    }} 
+                                    className={`flex-1 sm:flex-none px-2 py-1 rounded-md transition-all flex items-center justify-center gap-1 ${currentStatus === status ? 'bg-white text-blue-700 shadow-xs border border-slate-200' : 'text-slate-500 hover:text-slate-700'}`}
+                                >
+                                    <span className="font-bold text-[11px] whitespace-nowrap">
+                                        {status === 'Pending' ? '待收' : (status === 'In Stock' ? '在庫' : (status === 'Reserved' ? '已訂' : (status === 'Sold' ? '已售' : '撤回')))}
+                                    </span>
+                                    {currentStatus === status && (
+                                        <input 
+                                            type="date" value={statusDates[status] || ''} onChange={(e) => setStatusDates({...statusDates, [status]: e.target.value})} onClick={(e) => e.stopPropagation()} 
+                                            className="text-[10px] bg-blue-50 text-blue-700 px-1 py-0.5 rounded outline-none font-mono font-bold cursor-pointer border border-blue-200 w-[98px]"
+                                        />
+                                    )}
+                                </button>
+                            ))}
+                        </div>
+                        
+                        <div className="flex items-center gap-2 w-full sm:w-auto justify-end">
+                            <label className={`h-8 flex-1 sm:flex-none flex items-center gap-1.5 cursor-pointer px-2.5 rounded-lg border transition-colors justify-center touch-manipulation ${isPublic ? 'bg-emerald-50 border-emerald-300 text-emerald-700' : 'bg-slate-50 border-slate-200 text-slate-600'}`}>
+                                <Globe size={13} className={isPublic ? 'text-emerald-500' : 'text-slate-400'} />
+                                <span className="text-[11px] font-bold whitespace-nowrap">官網展示</span>
+                                <input type="checkbox" checked={isPublic} onChange={e => setIsPublic(e.target.checked)} className="accent-emerald-600 w-3.5 h-3.5 cursor-pointer"/>
+                            </label>
+
+                            <div className="h-8 flex-1 sm:flex-none bg-yellow-50 rounded-lg px-2.5 border border-yellow-200 flex items-center justify-between">
+                                <span className="text-[10px] text-yellow-800 font-bold mr-1 whitespace-nowrap"><UserIcon size={12} className="inline mr-0.5"/>負責人:</span>
+                                <select
+                                    name="managedBy"
+                                    defaultValue={v.id ? (v.managedBy || staffId || '') : (staffId || '')}
+                                    className="text-[11px] font-bold text-slate-800 outline-none bg-transparent min-w-0 truncate"
+                                    disabled={!(staffId === 'BOSS' || (currentUser as any)?.modules?.includes('all'))}
+                                >
+                                    <option value="">-- 未指派 --</option>
+                                    {Array.from(new Set(['BOSS', staffId, v.managedBy, ...(systemUsers || []).map((u: any) => u?.email)].filter(Boolean))).map((email: any) => (
+                                        <option key={email} value={email}>{email}</option>
+                                    ))}
+                                </select>
+                            </div>
                         </div>
                     </div>
-                </div>
-
-                <div className="hidden md:flex border-b border-slate-200 px-6 gap-6 flex-none bg-slate-50 pt-2 overflow-x-auto scrollbar-hide w-full">
-                    <button type="button" onClick={() => setRightTab('sales')} className={`pb-3 px-2 text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${(rightTab === 'sales' || rightTab === 'vrd') ? 'border-green-600 text-green-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}><DollarSign size={16} className="inline mr-1 mb-0.5"/>銷售與收款</button>
-                    <button type="button" onClick={() => setRightTab('cost')} className={`pb-3 px-2 text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${rightTab === 'cost' ? 'border-red-600 text-red-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}><DownloadCloud size={16} className="inline mr-1 mb-0.5"/>進貨與成本</button>
-                    <button type="button" onClick={() => setRightTab('service')} className={`pb-3 px-2 text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${rightTab === 'service' ? 'border-orange-600 text-orange-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}><Wrench size={16} className="inline mr-1 mb-0.5"/>維修與保養</button>
-                    <button type="button" onClick={() => setRightTab('cb')} className={`pb-3 px-2 text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${rightTab === 'cb' ? 'border-purple-600 text-purple-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}><Globe size={16} className="inline mr-1 mb-0.5"/>中港車管家</button>
-                    <button type="button" onClick={() => setRightTab('finance')} className={`pb-3 px-2 text-sm font-bold border-b-2 transition-colors whitespace-nowrap ${rightTab === 'finance' ? 'border-cyan-600 text-cyan-700' : 'border-transparent text-slate-500 hover:text-slate-700'}`}><Calculator size={16} className="inline mr-1 mb-0.5"/>💰上會計數</button>
-                </div>
-
-                {/* 分頁內容區 */}
-                <div className="flex-1 min-h-0 overflow-y-auto p-4 md:p-6 bg-white scrollbar-thin relative w-full overflow-x-hidden">
                     
                     {/* ===== Tab 1: 銷售與收款 (Sales) ===== */}
-                    <div className={`${rightTab === 'sales' ? 'block' : 'hidden'} md:${rightTab === 'vrd' || rightTab === 'sales' ? 'block' : 'hidden'} animate-fade-in w-full pb-10`}>
+                    <div className={`${rightTab === 'sales' ? 'block' : 'hidden'} lg:${rightTab === 'vrd' || rightTab === 'sales' ? 'block' : 'hidden'} animate-fade-in w-full pb-6`}>
                         
-                        {/* 📌 極簡精緻化總結條 (吸頂) */}
-                        <div className="sticky top-0 z-[40] bg-white border-b border-slate-200 py-2 px-4 shadow-sm flex flex-wrap justify-between items-center gap-x-4 gap-y-2 -mx-4 md:-mx-6 mb-5 mt-[-1rem] md:mt-[-1.5rem]">
-                            <div className="flex flex-wrap items-center gap-2 text-xs md:text-sm font-medium text-slate-600 tracking-tight">
-                                <span>車價 <span className="font-bold text-slate-800">{formatCurrency(currentRealTimePrice)}</span></span>
-                                {vipDiscountAmt > 0 && (
-                                    <>
-                                        <span className="text-slate-300">-</span>
-                                        <span>VIP折扣 <span className="font-bold text-amber-600">{formatCurrency(vipDiscountAmt)}</span></span>
-                                    </>
-                                )}
+                        {/* 📌 銷售財務總結卡（移除 sticky 與負邊距，不再蓋住下方車價與文件費！） */}
+                        <div className="bg-white rounded-xl border border-blue-200/80 py-2 px-3 shadow-2xs flex flex-wrap justify-between items-center gap-x-4 gap-y-1 mb-3">
+                            <div className="flex flex-wrap items-center gap-1.5 text-xs font-medium text-slate-600">
+                                <span>車價 <b className="text-slate-800">{formatCurrency(currentRealTimePrice)}</b></span>
+                                {vipDiscountAmt > 0 && (<><span className="text-slate-300">-</span><span>VIP <b className="text-amber-600">{formatCurrency(vipDiscountAmt)}</b></span></>)}
                                 <span className="text-slate-300">+</span>
-                                <span>附加費 <span className="font-bold text-indigo-600">{formatCurrency(salesAddonsTotal)}</span></span>
+                                <span>附加費 <b className="text-indigo-600">{formatCurrency(salesAddonsTotal)}</b></span>
                                 <span className="text-slate-300">=</span>
-                                <span className="text-blue-700 font-black text-sm md:text-base ml-1">總應收: {formatCurrency(totalRevenue)}</span>
+                                <span className="text-blue-700 font-black text-xs sm:text-sm">總應收: {formatCurrency(totalRevenue)}</span>
                             </div>
-                            <div className="flex items-center gap-3 text-xs md:text-sm font-medium">
+                            <div className="flex items-center gap-2.5 text-xs font-medium">
                                 {hasFullAccess && (
-                                    <span className={`font-bold ${netProfit > 0 ? 'text-emerald-600' : 'text-red-600'} flex items-center pr-3 border-r border-slate-200`}>
+                                    <span className={`font-bold ${netProfit > 0 ? 'text-emerald-600' : 'text-red-600'} pr-2.5 border-r border-slate-200`}>
                                         利潤: {formatCurrency(netProfit)}
                                     </span>
                                 )}
                                 <span className="text-emerald-700 font-bold">已收: {formatCurrency(totalReceived)}</span>
-                                <span className={`font-black ml-1 ${balance > 0 ? 'text-red-600' : 'text-slate-400'}`}>
-                                    尾數: {formatCurrency(balance)}
-                                </span>
+                                <span className={`font-black ${balance > 0 ? 'text-red-600' : 'text-slate-400'}`}>尾數: {formatCurrency(balance)}</span>
                             </div>
                         </div>
 
@@ -2486,72 +2476,55 @@ const VehicleFormModal = ({
                                 <span className="text-[10px] font-bold text-green-700 bg-white px-2 py-0.5 rounded shadow-sm border border-green-200">總已收: {formatCurrency(totalReceived)}</span>
                             </div>
 
-                            {/* 歷史收款列表 */}
-                            <div className="bg-slate-50">
+                            {/* 歷史收款列表：緊湊單行化 */}
+                            <div className="bg-slate-50 divide-y divide-slate-100">
                                 {(v.payments || []).map((p: any) => (
-                                    <div key={p.id} className="flex flex-col md:flex-row md:items-center gap-2 p-2 border-b border-slate-100 bg-white hover:bg-slate-50 transition-colors">
-                                        <div className="flex items-center gap-2 w-full md:w-auto shrink-0">
-                                            <input type="date" value={p.date} onChange={(e) => handleUpdatePayment(p.id, 'date', e.target.value)} className="flex-1 md:w-28 bg-slate-100 hover:bg-white border border-transparent focus:border-slate-300 rounded px-2 py-1 text-[10px] font-mono font-bold text-slate-600 outline-none cursor-pointer transition-colors" />
-                                            <select value={p.type} onChange={(e) => handleUpdatePayment(p.id, 'type', e.target.value)} className="flex-1 md:w-24 bg-slate-100 hover:bg-white border border-transparent focus:border-slate-300 rounded px-2 py-1 text-[10px] font-bold text-slate-800 outline-none cursor-pointer truncate transition-colors">
-                                                {(settings.paymentTypes || ['Deposit', 'Balance']).map((pt: string) => <option key={pt} value={pt}>{pt}</option>)}
-                                            </select>
-                                            <select value={p.method || 'Cash'} onChange={(e) => {
-                                                const method = e.target.value;
-                                                if (v.id) updateSubItem(v.id, 'payments', (v.payments || []).map((ex: any) => ex.id === p.id ? {...ex, method, note: method === 'Trade-in' ? '' : ex.note, tradeInVehicleId: method === 'Trade-in' ? ex.tradeInVehicleId : ''} : ex));
-                                                else setEditingVehicle((prev: any) => prev ? ({...prev, payments: (prev.payments || []).map((ex: any) => ex.id === p.id ? {...ex, method, note: method === 'Trade-in' ? '' : ex.note, tradeInVehicleId: method === 'Trade-in' ? ex.tradeInVehicleId : ''} : ex)}) : null);
-                                            }} className={`flex-1 md:w-24 border px-2 py-1 rounded text-[10px] font-bold outline-none cursor-pointer transition-colors ${p.method === 'Trade-in' ? 'bg-orange-50 text-orange-700 border-orange-200 focus:border-orange-400' : 'bg-blue-50 text-blue-700 border-blue-200 focus:border-blue-400'}`}>
-                                                <option value="Cash">現金</option><option value="Cheque">支票</option><option value="Transfer">轉帳</option><option value="USDT">USDT</option><option value="Trade-in">對數(Trade-in)</option><option value="Third-Party">直付</option>
-                                            </select>
-                                        </div>
-                                        
-                                        <div className="flex-1 w-full md:w-auto min-w-0">
+                                    <div key={p.id} className="flex flex-wrap sm:flex-nowrap items-center gap-1.5 p-2 bg-white hover:bg-slate-50">
+                                        <input type="date" value={p.date} onChange={(e) => handleUpdatePayment(p.id, 'date', e.target.value)} className="w-[108px] bg-slate-100 rounded px-1.5 py-1 text-[11px] font-mono font-bold text-slate-600 outline-none shrink-0" />
+                                        <select value={p.type} onChange={(e) => handleUpdatePayment(p.id, 'type', e.target.value)} className="w-24 bg-slate-100 rounded px-1.5 py-1 text-[11px] font-bold text-slate-800 outline-none shrink-0 truncate">
+                                            {(settings.paymentTypes || ['Deposit', 'Balance']).map((pt: string) => <option key={pt} value={pt}>{pt}</option>)}
+                                        </select>
+                                        <select value={p.method || 'Cash'} onChange={(e) => {
+                                            const method = e.target.value;
+                                            if (v.id) updateSubItem(v.id, 'payments', (v.payments || []).map((ex: any) => ex.id === p.id ? {...ex, method, note: method === 'Trade-in' ? '' : ex.note, tradeInVehicleId: method === 'Trade-in' ? ex.tradeInVehicleId : ''} : ex));
+                                            else setEditingVehicle((prev: any) => prev ? ({...prev, payments: (prev.payments || []).map((ex: any) => ex.id === p.id ? {...ex, method, note: method === 'Trade-in' ? '' : ex.note, tradeInVehicleId: method === 'Trade-in' ? ex.tradeInVehicleId : ''} : ex)}) : null);
+                                        }} className={`w-20 border px-1.5 py-1 rounded text-[11px] font-bold outline-none shrink-0 ${p.method === 'Trade-in' ? 'bg-orange-50 text-orange-700 border-orange-200' : 'bg-blue-50 text-blue-700 border-blue-200'}`}>
+                                            <option value="Cash">現金</option><option value="Cheque">支票</option><option value="Transfer">轉帳</option><option value="USDT">USDT</option><option value="Trade-in">對數</option><option value="Third-Party">直付</option>
+                                        </select>
+                                        <div className="flex-1 min-w-[100px]">
                                             {p.method === 'Trade-in' ? (
-                                                <input
-                                                    list={`trade_in_history_${p.id}`} value={(p.note || '').replace(/^Trade-in:\s*/, '')} placeholder="搜尋舊車..."
+                                                <input list={`trade_in_history_${p.id}`} value={(p.note || '').replace(/^Trade-in:\s*/, '')} placeholder="搜尋舊車..."
                                                     onChange={(e) => {
                                                         const searchStr = e.target.value;
                                                         const tradeInCar = inventory?.find((car: any) => `${car.regMark || '未出牌'} - ${car.make || ''} ${car.model || ''}` === searchStr);
-                                                        const newArr = (v.payments || []).map((ex: any) =>
-                                                            ex.id === p.id ? { 
-                                                                ...ex, tradeInVehicleId: tradeInCar ? tradeInCar.id : '', amount: tradeInCar ? (tradeInCar.costPrice || 0) : ex.amount, note: tradeInCar ? `Trade-in: ${searchStr}` : searchStr 
-                                                            } : ex
-                                                        );
+                                                        const newArr = (v.payments || []).map((ex: any) => ex.id === p.id ? { ...ex, tradeInVehicleId: tradeInCar ? tradeInCar.id : '', amount: tradeInCar ? (tradeInCar.costPrice || 0) : ex.amount, note: tradeInCar ? `Trade-in: ${searchStr}` : searchStr } : ex);
                                                         if (v.id) updateSubItem(v.id, 'payments', newArr); else setEditingVehicle((prev: any) => prev ? { ...prev, payments: newArr } : null);
                                                     }}
-                                                    className="w-full bg-orange-50/50 hover:bg-white border border-orange-200 rounded px-2 py-1 text-[10px] font-bold text-orange-700 outline-none focus:border-orange-400 transition-colors"
+                                                    className="w-full bg-orange-50/50 border border-orange-200 rounded px-2 py-1 text-[11px] font-bold text-orange-700 outline-none"
                                                 />
                                             ) : (
-                                                <input type="text" value={p.note || ''} onChange={(e) => handleUpdatePayment(p.id, 'note', e.target.value)} placeholder="備註..." className="w-full bg-transparent border border-transparent hover:border-slate-200 focus:border-slate-400 focus:bg-white rounded px-2 py-1 text-xs outline-none transition-colors" />
+                                                <input type="text" value={p.note || ''} onChange={(e) => handleUpdatePayment(p.id, 'note', e.target.value)} placeholder="備註..." className="w-full bg-transparent border border-transparent hover:border-slate-200 focus:border-slate-300 rounded px-2 py-1 text-xs outline-none" />
                                             )}
                                         </div>
-
-                                        <div className="flex items-center gap-2 w-full md:w-auto shrink-0 justify-end md:ml-auto">
-                                            <div className="flex items-center gap-1 bg-slate-50 border border-slate-200 px-2 rounded-md h-7 focus-within:border-blue-400">
+                                        <div className="flex items-center gap-1 ml-auto shrink-0">
+                                            <div className="flex items-center bg-slate-50 border border-slate-200 px-1.5 rounded h-7">
                                                 <span className="text-[10px] font-bold text-slate-400">$</span>
-                                                <input 
-                                                    value={formatNumberInput(String(p.amount))}
-                                                    onChange={(e) => handleUpdatePayment(p.id, 'amount', Number(e.target.value.replace(/,/g, '')) || 0)}
-                                                    className="w-20 md:w-24 text-right bg-transparent text-xs font-mono font-black text-blue-700 outline-none"
-                                                />
+                                                <input value={formatNumberInput(String(p.amount))} onChange={(e) => handleUpdatePayment(p.id, 'amount', Number(e.target.value.replace(/,/g, '')) || 0)} className="w-20 text-right bg-transparent text-xs font-mono font-black text-blue-700 outline-none" />
                                             </div>
-                                            {!p.relatedTaskId && <button type="button" onClick={() => handleDeletePaymentClick(p.id)} className="text-slate-300 hover:text-red-500 hover:bg-red-50 p-1 rounded transition-colors"><Trash2 size={14}/></button>}
+                                            {!p.relatedTaskId && <button type="button" onClick={() => handleDeletePaymentClick(p.id)} className="text-slate-400 hover:text-red-500 p-1"><Trash2 size={14}/></button>}
                                         </div>
                                     </div>
                                 ))}
                             </div>
 
-                            {/* 新增收款操作列 */}
-                            {/* 新增收款操作列 */}
-                            <div className="p-2.5 xl:p-2 flex flex-col md:flex-row gap-2 items-center bg-white border-t border-slate-100">
-                                <div className="grid grid-cols-3 md:flex w-full md:w-auto gap-2">
-                                    <input type="date" value={newPayment.date} onChange={e => setNewPayment({...newPayment, date: e.target.value})} className={`${INPUT_BASE} w-full md:w-28 font-mono shrink-0`}/>
-                                    <select value={newPayment.type} onChange={e => setNewPayment({...newPayment, type: e.target.value as any})} className={`${INPUT_BASE} w-full md:w-24 cursor-pointer shrink-0`}>{(settings.paymentTypes || ['Deposit']).map((pt: string) => <option key={pt} value={pt}>{pt}</option>)}</select>
-                                    <select value={newPayment.method} onChange={e => setNewPayment({...newPayment, method: e.target.value, note: '', tradeInVehicleId: '', amount: ''})} className={`${INPUT_BASE} w-full md:w-24 cursor-pointer shrink-0 ${newPayment.method === 'Trade-in' ? 'text-orange-700 focus:border-orange-400 focus:ring-orange-100' : ''}`}>
-                                        <option value="Cash">現金</option><option value="Cheque">支票</option><option value="Transfer">轉帳</option><option value="USDT">USDT</option><option value="Trade-in">對數(Trade-in)</option><option value="Third-Party">直付</option>
-                                    </select>
-                                </div>
-                                
-                                <div className="flex-1 w-full min-w-0 relative">
+                            {/* ★ 新增收款操作列：Duo 展開 (sm:) 直接 1 行一字排開！疊起時也僅 2 緊湊行（不再拆 3 行） */}
+                            <div className="p-2 flex flex-wrap sm:flex-nowrap items-center gap-1.5 bg-white border-t border-slate-100">
+                                <input type="date" value={newPayment.date} onChange={e => setNewPayment({...newPayment, date: e.target.value})} className={`${INPUT_BASE} w-[118px] font-mono shrink-0 !px-2`}/>
+                                <select value={newPayment.type} onChange={e => setNewPayment({...newPayment, type: e.target.value as any})} className={`${INPUT_BASE} flex-1 sm:flex-none sm:w-28 cursor-pointer shrink-0 !px-2`}>{(settings.paymentTypes || ['Deposit']).map((pt: string) => <option key={pt} value={pt}>{pt}</option>)}</select>
+                                <select value={newPayment.method} onChange={e => setNewPayment({...newPayment, method: e.target.value, note: '', tradeInVehicleId: '', amount: ''})} className={`${INPUT_BASE} w-20 sm:w-24 cursor-pointer shrink-0 !px-2 ${newPayment.method === 'Trade-in' ? 'text-orange-700' : ''}`}>
+                                    <option value="Cash">現金</option><option value="Cheque">支票</option><option value="Transfer">轉帳</option><option value="USDT">USDT</option><option value="Trade-in">對數</option><option value="Third-Party">直付</option>
+                                </select>
+                                <div className="flex-1 min-w-[110px]">
                                     {newPayment.method === 'Trade-in' ? (
                                         <>
                                             <input list="trade_in_list_new" placeholder="搜尋舊車..." value={newPayment.note.replace(/^Trade-in:\s*/, '')}
@@ -2561,7 +2534,7 @@ const VehicleFormModal = ({
                                                     if (tradeInCar) setNewPayment({...newPayment, tradeInVehicleId: tradeInCar.id, amount: formatNumberInput(String(tradeInCar.costPrice || 0)), note: `Trade-in: ${searchStr}`});
                                                     else setNewPayment({...newPayment, tradeInVehicleId: '', amount: '', note: searchStr});
                                                 }}
-                                                className={`${COMPACT_INPUT} bg-orange-50 focus:bg-white text-orange-700 border-orange-200 focus:border-orange-400 focus:ring-orange-100`}
+                                                className={`${COMPACT_INPUT} bg-orange-50 text-orange-700 border-orange-200`}
                                             />
                                             <datalist id="trade_in_list_new">
                                                 {inventory?.filter((car: any) => car.id !== v.id).map((car: any) => (
@@ -2573,12 +2546,8 @@ const VehicleFormModal = ({
                                         <input type="text" placeholder="備註..." value={newPayment.note} onChange={e => setNewPayment({...newPayment, note: e.target.value})} className={COMPACT_INPUT}/>
                                     )}
                                 </div>
-
-                                <div className="flex items-center gap-2 w-full md:w-auto shrink-0 justify-end">
-                                    <span className="text-[10px] font-bold text-slate-400 hidden md:inline">$</span>
-                                    <input value={newPayment.amount} inputMode="decimal" onChange={e => setNewPayment({...newPayment, amount: formatNumberInput(e.target.value)})} className={`${INPUT_BASE} flex-1 md:w-28 text-right font-mono font-black text-blue-700`} placeholder="$ 金額"/>
-                                    <button type="button" onClick={handleAddPaymentClick} className="h-11 xl:h-8 px-5 xl:px-4 bg-slate-900 hover:bg-slate-800 text-white text-xs xl:text-[10px] font-bold rounded-xl xl:rounded-lg shadow-xs whitespace-nowrap active:scale-95 transition-transform touch-manipulation">收款</button>
-                                </div>
+                                <input value={newPayment.amount} inputMode="decimal" onChange={e => setNewPayment({...newPayment, amount: formatNumberInput(e.target.value)})} className={`${INPUT_BASE} w-28 text-right font-mono font-black text-blue-700 shrink-0`} placeholder="$ 金額"/>
+                                <button type="button" onClick={handleAddPaymentClick} className="h-9 xl:h-8 px-3.5 bg-slate-900 hover:bg-slate-800 text-white text-xs xl:text-[10px] font-bold rounded-lg shadow-xs whitespace-nowrap active:scale-95 shrink-0 touch-manipulation">收款</button>
                             </div>
                         </div>
                     </div>
@@ -2586,8 +2555,8 @@ const VehicleFormModal = ({
                     {/* ===== Tab 2: 進貨與成本 (Acquisition & Costs) ===== */}
                     <div className={`${rightTab === 'cost' ? 'block' : 'hidden'} animate-fade-in w-full pb-10`}>
 
-                        {/* 📌 極簡精緻化總結條 (吸頂) */}
-                        <div className="sticky top-0 z-[40] bg-white border-b border-slate-200 py-2 px-4 shadow-sm flex flex-wrap justify-between items-center gap-x-4 gap-y-2 -mx-4 md:-mx-6 mb-5 mt-[-1rem] md:mt-[-1.5rem]">
+                        {/* 📌 進貨成本總結卡（不吸頂遮字，清晰鑲嵌於卡片上方） */}
+                        <div className="bg-white rounded-xl border border-red-200/80 py-2 px-3 shadow-2xs flex flex-wrap justify-between items-center gap-x-4 gap-y-1 mb-3">
                             <div className="flex flex-wrap items-center gap-2 text-xs md:text-sm font-medium text-slate-600 tracking-tight">
                                <span>買車本金 <span className="font-bold text-red-600">{formatCurrency(baseCost)}</span></span>
                                <span className="text-slate-300">+</span>
@@ -2790,26 +2759,40 @@ const VehicleFormModal = ({
                                     </div>
                                 ))}
                             </div>
-                            <div className="p-2.5 xl:p-2 grid grid-cols-2 xl:flex gap-2 items-center bg-white border-t border-slate-100">
-                                <input type="date" value={newAcqPayment.date} onChange={e => setNewAcqPayment({...newAcqPayment, date: e.target.value})} className={`${COMPACT_INPUT} xl:w-28 font-mono shrink-0`}/>
-                                <select value={newAcqPayment.method} onChange={e => setNewAcqPayment({...newAcqPayment, method: e.target.value})} className={`${COMPACT_INPUT} xl:w-24 cursor-pointer shrink-0 text-red-700`}>
+                           <div className="p-2 bg-white border-t border-slate-100 flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                                <input
+                                    type="date"
+                                    value={newAcqPayment.date}
+                                    onChange={e => setNewAcqPayment({...newAcqPayment, date: e.target.value})}
+                                    className={`${INPUT_BASE} flex-1 sm:flex-none sm:w-[132px] xl:w-28 min-w-0 font-mono text-xs px-2`}
+                                />
+                                <select
+                                    value={newAcqPayment.method}
+                                    onChange={e => setNewAcqPayment({...newAcqPayment, method: e.target.value})}
+                                    className={`${INPUT_BASE} w-[88px] xl:w-24 min-w-0 cursor-pointer shrink-0 text-red-700 px-2`}
+                                >
                                     <option value="Cash">現金</option><option value="Cheque">支票</option><option value="Transfer">轉帳</option><option value="USDT">USDT</option><option value="Third-Party">直付</option>
                                 </select>
-                                <div className="col-span-2 xl:flex-1 min-w-0">
+                                <div className="w-full sm:w-auto sm:flex-1 min-w-[100px]">
                                     <TouchComboInput
                                         value={newAcqPayment.note}
                                         onChange={(val: string) => setNewAcqPayment({...newAcqPayment, note: val})}
                                         options={settings.expenseCompanies || []}
                                         title="選擇收款人 / 行家"
-                                        placeholder="收款人 / 付款備註..."
+                                        placeholder="收款人 / 備註..."
                                         className={COMPACT_INPUT}
                                     />
                                 </div>
-                                <div className="col-span-2 xl:w-auto flex items-center gap-2 justify-end shrink-0">
-                                    <span className="text-[10px] font-bold text-slate-400 hidden xl:inline">$</span>
-                                    <input value={newAcqPayment.amount} inputMode="decimal" onChange={e => setNewAcqPayment({...newAcqPayment, amount: formatNumberInput(e.target.value)})} className={`${INPUT_BASE} flex-1 xl:w-24 text-right font-mono font-black text-red-600`} placeholder="$ 金額"/>
-                                    <button type="button" onClick={handleAddAcqPayment} className="h-11 xl:h-8 px-4 bg-red-700 hover:bg-red-800 text-white text-xs xl:text-[10px] font-bold rounded-xl xl:rounded-lg shadow-xs whitespace-nowrap active:scale-95 transition-transform shrink-0 touch-manipulation">付款</button>
-                                </div>
+                                <input
+                                    value={newAcqPayment.amount}
+                                    inputMode="decimal"
+                                    onChange={e => setNewAcqPayment({...newAcqPayment, amount: formatNumberInput(e.target.value)})}
+                                    className={`${INPUT_BASE} flex-1 sm:flex-none sm:w-24 xl:w-24 min-w-[85px] text-right font-mono font-black text-red-600`}
+                                    placeholder="$ 金額"
+                                />
+                                <button type="button" onClick={handleAddAcqPayment} className="h-9 xl:h-8 px-3.5 bg-red-700 hover:bg-red-800 text-white text-xs xl:text-[10px] font-bold rounded-lg shadow-xs whitespace-nowrap active:scale-95 transition-transform shrink-0 touch-manipulation">
+                                    付款
+                                </button>
                             </div>
                         </div>
 
@@ -2905,9 +2888,14 @@ const VehicleFormModal = ({
                             </div>
 
                             {/* 新增操作列 */}
-                            <div className="p-2.5 xl:p-2 grid grid-cols-2 xl:flex gap-2 items-center bg-white border-t border-slate-100">
-                                <input type="date" value={newFinancing.startDate} onChange={e => setNewFinancing({...newFinancing, startDate: e.target.value})} className={`${COMPACT_INPUT} xl:w-28 font-mono shrink-0`}/>
-                                <div className="min-w-0 xl:flex-1">
+                            <div className="p-2 bg-white border-t border-slate-100 flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                                <input
+                                    type="date"
+                                    value={newFinancing.startDate}
+                                    onChange={e => setNewFinancing({...newFinancing, startDate: e.target.value})}
+                                    className={`${INPUT_BASE} w-[136px] sm:w-[132px] xl:w-28 min-w-0 font-mono text-xs px-2 shrink-0`}
+                                />
+                                <div className="flex-1 min-w-[110px]">
                                     <TouchComboInput
                                         value={newFinancing.lenderName}
                                         onChange={(val: string) => setNewFinancing({...newFinancing, lenderName: val})}
@@ -2917,15 +2905,21 @@ const VehicleFormModal = ({
                                         className={COMPACT_INPUT}
                                     />
                                 </div>
-                                <div className="col-span-2 xl:w-auto flex items-center gap-2">
-                                    <div className="relative w-24 xl:w-20 shrink-0">
-                                        <input type="number" step="0.1" inputMode="decimal" placeholder="年息" value={newFinancing.annualRate} onChange={e => setNewFinancing({...newFinancing, annualRate: e.target.value})} className={`${INPUT_BASE} w-full font-mono text-center pr-5`}/>
-                                        <span className="absolute right-2 top-1/2 -translate-y-1/2 text-[11px] xl:text-[10px] text-slate-400 font-bold pointer-events-none">%</span>
-                                    </div>
-                                    <span className="text-[10px] font-bold text-slate-400 hidden xl:inline">$</span>
-                                    <input type="text" inputMode="decimal" placeholder="$ 融資本金" value={newFinancing.principal} onChange={e => setNewFinancing({...newFinancing, principal: formatNumberInput(e.target.value)})} className={`${INPUT_BASE} flex-1 xl:w-28 text-right font-mono font-black text-purple-700 bg-purple-50/40`}/>
-                                    <button type="button" onClick={handleAddFinancing} className="h-11 xl:h-8 px-4 bg-purple-700 hover:bg-purple-800 text-white text-xs xl:text-[10px] font-bold rounded-xl xl:rounded-lg shadow-xs whitespace-nowrap active:scale-95 transition-transform shrink-0 touch-manipulation">借入</button>
+                                <div className="relative w-20 shrink-0">
+                                    <input type="number" step="0.1" inputMode="decimal" placeholder="年息" value={newFinancing.annualRate} onChange={e => setNewFinancing({...newFinancing, annualRate: e.target.value})} className={`${INPUT_BASE} w-full font-mono text-center pr-4 px-1.5`}/>
+                                    <span className="absolute right-1.5 top-1/2 -translate-y-1/2 text-[10px] text-slate-400 font-bold pointer-events-none">%</span>
                                 </div>
+                                <input
+                                    type="text"
+                                    inputMode="decimal"
+                                    placeholder="$ 本金"
+                                    value={newFinancing.principal}
+                                    onChange={e => setNewFinancing({...newFinancing, principal: formatNumberInput(e.target.value)})}
+                                    className={`${INPUT_BASE} flex-1 sm:flex-none sm:w-28 xl:w-28 min-w-[90px] text-right font-mono font-black text-purple-700 bg-purple-50/40`}
+                                />
+                                <button type="button" onClick={handleAddFinancing} className="h-9 xl:h-8 px-3.5 bg-purple-700 hover:bg-purple-800 text-white text-xs xl:text-[10px] font-bold rounded-lg shadow-xs whitespace-nowrap active:scale-95 transition-transform shrink-0 touch-manipulation">
+                                    借入
+                                </button>
                             </div>
                         </div>
 
@@ -2968,9 +2962,14 @@ const VehicleFormModal = ({
                                     </div>
                                 ))}
                             </div>
-                            <div className="p-2.5 xl:p-2 grid grid-cols-2 xl:flex gap-2 items-center bg-white border-t border-slate-100">
-                                <input type="date" value={newExpense.date} onChange={e => setNewExpense({...newExpense, date: e.target.value})} className={`${COMPACT_INPUT} xl:w-28 font-mono shrink-0`}/>
-                                <div className="min-w-0 xl:w-28 shrink-0">
+                            <div className="p-2 bg-white border-t border-slate-100 flex flex-wrap sm:flex-nowrap items-center gap-1.5">
+                                <input
+                                    type="date"
+                                    value={newExpense.date}
+                                    onChange={e => setNewExpense({...newExpense, date: e.target.value})}
+                                    className={`${INPUT_BASE} w-[136px] sm:w-[128px] xl:w-28 min-w-0 font-mono text-xs px-2 shrink-0`}
+                                />
+                                <div className="flex-1 sm:flex-none sm:w-28 min-w-[95px]">
                                     <TouchComboInput
                                         value={newExpense.type}
                                         onChange={(val: string) => handleExpenseTypeChange(val)}
@@ -2980,26 +2979,33 @@ const VehicleFormModal = ({
                                         className={COMPACT_INPUT}
                                     />
                                 </div>
-                                <div className="col-span-2 xl:flex-1 flex items-center gap-2 min-w-0">
-                                    <div className="flex-1 min-w-0">
-                                        <TouchComboInput
-                                            value={newExpense.company}
-                                            onChange={(val: string) => setNewExpense({...newExpense, company: val})}
-                                            options={settings.expenseCompanies || []}
-                                            title="選擇車房 / 收款公司"
-                                            placeholder="選公司 / 車房..."
-                                            className={COMPACT_INPUT}
-                                        />
-                                    </div>
-                                    <select value={newExpense.paymentMethod || 'Unpaid'} onChange={e => setNewExpense({...newExpense, paymentMethod: e.target.value})} className={`${INPUT_BASE} w-28 xl:w-24 shrink-0`}>
-                                        <option value="Unpaid">未付 (Unpaid)</option><option value="Staff_Advance">代墊</option><option value="Included">併入車價</option><option value="Cash">現金</option><option value="Cheque">支票</option><option value="Transfer">轉帳</option>
-                                    </select>
+                                <div className="flex-1 min-w-[105px]">
+                                    <TouchComboInput
+                                        value={newExpense.company}
+                                        onChange={(val: string) => setNewExpense({...newExpense, company: val})}
+                                        options={settings.expenseCompanies || []}
+                                        title="選擇車房 / 收款公司"
+                                        placeholder="公司 / 車房..."
+                                        className={COMPACT_INPUT}
+                                    />
                                 </div>
-                                <div className="col-span-2 xl:w-auto flex items-center gap-2 justify-end shrink-0">
-                                    <span className="text-[10px] font-bold text-slate-400 hidden xl:inline">$</span>
-                                    <input value={newExpense.amount} inputMode="decimal" onChange={e => setNewExpense({...newExpense, amount: formatNumberInput(e.target.value)})} className={`${INPUT_BASE} flex-1 xl:w-24 text-right font-mono font-black text-red-600`} placeholder="$ 金額"/>
-                                    <button type="button" onClick={handleAddExpenseClick} className="h-11 xl:h-8 px-4 bg-slate-800 hover:bg-slate-900 text-white text-xs xl:text-[10px] font-bold rounded-xl xl:rounded-lg shadow-xs whitespace-nowrap active:scale-95 transition-transform shrink-0 touch-manipulation">記一筆</button>
-                                </div>
+                                <select
+                                    value={newExpense.paymentMethod || 'Unpaid'}
+                                    onChange={e => setNewExpense({...newExpense, paymentMethod: e.target.value})}
+                                    className={`${INPUT_BASE} w-[84px] xl:w-24 min-w-0 px-1.5 shrink-0`}
+                                >
+                                    <option value="Unpaid">未付</option><option value="Staff_Advance">代墊</option><option value="Included">併車價</option><option value="Cash">現金</option><option value="Cheque">支票</option><option value="Transfer">轉帳</option>
+                                </select>
+                                <input
+                                    value={newExpense.amount}
+                                    inputMode="decimal"
+                                    onChange={e => setNewExpense({...newExpense, amount: formatNumberInput(e.target.value)})}
+                                    className={`${INPUT_BASE} w-24 xl:w-24 min-w-[80px] text-right font-mono font-black text-red-600`}
+                                    placeholder="$ 金額"
+                                />
+                                <button type="button" onClick={handleAddExpenseClick} className="h-9 xl:h-8 px-3.5 bg-slate-800 hover:bg-slate-900 text-white text-xs xl:text-[10px] font-bold rounded-lg shadow-xs whitespace-nowrap active:scale-95 transition-transform shrink-0 touch-manipulation">
+                                    記一筆
+                                </button>
                             </div>
                         </div>
                     </div>
@@ -3490,43 +3496,53 @@ const VehicleFormModal = ({
                                     ))}
                                 </div>
 
-                                {/* 新增支出操作列 */}
-                                <div className="p-2.5 xl:p-2 grid grid-cols-2 xl:flex gap-2 items-center bg-white border-t border-slate-100 relative">
-                                    <input type="date" value={newCbExpense.date} onChange={e => setNewCbExpense({...newCbExpense, date: e.target.value})} className={`${COMPACT_INPUT} xl:w-28 font-mono shrink-0`}/>
-                                    <div className="min-w-0 xl:w-28 shrink-0">
+                               {/* 新增支出操作列：Duo 展開 (sm:) 單行並排，窄屏雙排防日期框越界 */}
+                                <div className="p-2 bg-white border-t border-slate-100 flex flex-wrap sm:flex-nowrap items-center gap-1.5 relative">
+                                    <input
+                                        type="date"
+                                        value={newCbExpense.date}
+                                        onChange={e => setNewCbExpense({...newCbExpense, date: e.target.value})}
+                                        className={`${INPUT_BASE} w-[136px] sm:w-[128px] xl:w-28 min-w-0 font-mono text-xs px-2 shrink-0`}
+                                    />
+                                    <div className="flex-1 sm:flex-none sm:w-28 min-w-[95px]">
                                         <TouchComboInput
                                             value={newCbExpense.type}
                                             onChange={(val: string) => setNewCbExpense({...newCbExpense, type: val})}
                                             options={['指標租金', '內地保險費', '代辦手續費', '內地驗車費', '禁區紙代辦', '其他雜費']}
                                             title="選擇中港支出項目"
-                                            placeholder="選擇支出項目..."
+                                            placeholder="支出項目..."
                                             className={COMPACT_INPUT}
                                         />
                                     </div>
-                                    
-                                    <div className="col-span-2 xl:flex-1 min-w-0 flex items-center gap-2 relative">
+
+                                    <div className="flex-1 min-w-[110px] flex items-center gap-1">
                                         <div className="flex-1 min-w-0">
                                             <TouchComboInput
                                                 value={newCbExpense.company}
                                                 onChange={(val: string) => setNewCbExpense({...newCbExpense, company: val})}
-                                                options={[...(settings.cbInstitutions || []), ...(settings.expenseCompanies || [])]}
+                                                options={Array.from(new Set([...(settings.cbInstitutions || []), ...(settings.expenseCompanies || [])]))}
                                                 title="選擇對象 (行家 / 代辦 / 指標主)"
-                                                placeholder="對象 (行家/代辦/指標主)..."
+                                                placeholder="對象 (行家/代辦)..."
                                                 className={COMPACT_INPUT}
                                             />
                                         </div>
                                         <button
                                             type="button"
                                             onClick={handleSearchRelatedCbPartners}
-                                            className="w-11 h-11 xl:w-8 xl:h-8 flex items-center justify-center rounded-xl xl:rounded-lg bg-red-50 border border-red-200 text-red-500 hover:bg-red-100 shrink-0 touch-manipulation"
+                                            className="w-9 h-9 xl:w-8 xl:h-8 flex items-center justify-center rounded-lg bg-red-50 border border-red-200 text-red-500 hover:bg-red-100 shrink-0 touch-manipulation"
                                             title="搜尋本車關聯行家"
                                         >
-                                            <Search size={15} />
+                                            <Search size={14} />
                                         </button>
-                                        <select value={newCbExpense.paymentMethod || 'Unpaid'} onChange={e => setNewCbExpense({...newCbExpense, paymentMethod: e.target.value})} className={`${INPUT_BASE} w-28 xl:w-24 shrink-0`}>
-                                            <option value="Unpaid">未付 (Unpaid)</option><option value="Staff_Advance">代墊</option><option value="Cash">現金</option><option value="Transfer">轉帳</option><option value="Cheque">支票</option>
-                                        </select>
                                     </div>
+
+                                    <select
+                                        value={newCbExpense.paymentMethod || 'Unpaid'}
+                                        onChange={e => setNewCbExpense({...newCbExpense, paymentMethod: e.target.value})}
+                                        className={`${INPUT_BASE} w-[80px] xl:w-24 min-w-0 px-1.5 shrink-0`}
+                                    >
+                                        <option value="Unpaid">未付</option><option value="Staff_Advance">代墊</option><option value="Cash">現金</option><option value="Transfer">轉帳</option><option value="Cheque">支票</option>
+                                    </select>
 
                                     {/* 相關行家選擇彈窗 */}
                                     {showCbPartnerSearch && (
@@ -3550,11 +3566,16 @@ const VehicleFormModal = ({
                                         </div>
                                     )}
 
-                                    <div className="col-span-2 xl:w-auto flex items-center gap-2 shrink-0 justify-end">
-                                        <span className="text-[10px] font-bold text-slate-400 hidden xl:inline">$</span>
-                                        <input value={newCbExpense.amount} inputMode="decimal" onChange={e => setNewCbExpense({...newCbExpense, amount: formatNumberInput(e.target.value)})} className={`${INPUT_BASE} flex-1 xl:w-24 text-right font-mono font-black text-red-600`} placeholder="$ 金額"/>
-                                        <button type="button" onClick={handleAddCbExpenseClick} className="h-11 xl:h-8 px-4 bg-red-700 hover:bg-red-800 text-white text-xs xl:text-[10px] font-bold rounded-xl xl:rounded-lg shadow-xs whitespace-nowrap active:scale-95 transition-transform shrink-0 touch-manipulation">記一筆支出</button>
-                                    </div>
+                                    <input
+                                        value={newCbExpense.amount}
+                                        inputMode="decimal"
+                                        onChange={e => setNewCbExpense({...newCbExpense, amount: formatNumberInput(e.target.value)})}
+                                        className={`${INPUT_BASE} w-24 xl:w-24 min-w-[80px] text-right font-mono font-black text-red-600`}
+                                        placeholder="$ 金額"
+                                    />
+                                    <button type="button" onClick={handleAddCbExpenseClick} className="h-9 xl:h-8 px-3 bg-red-700 hover:bg-red-800 text-white text-xs xl:text-[10px] font-bold rounded-lg shadow-xs whitespace-nowrap active:scale-95 transition-transform shrink-0 touch-manipulation">
+                                        記支出
+                                    </button>
                                 </div>
                             </div>
                         )}
@@ -3790,20 +3811,21 @@ const VehicleFormModal = ({
                 </div> {/* ⬅️ ✅ 核心修復：精確關閉「分頁內容滾動區」，釋放底部空間！ */}
 
                 {/* ★ 底部儲存列：手機與 iPhone Duo 緊貼物理螢幕底端盡頭，桌面 xl 維持原高 */}
-                <div className="px-3.5 pt-2.5 pb-[max(0.65rem,env(safe-area-inset-bottom))] xl:p-4 border-t border-slate-200/90 bg-white/98 backdrop-blur-xl shadow-[0_-6px_20px_rgba(15,23,42,0.06)] flex flex-col md:flex-row justify-between gap-2.5 xl:gap-4 items-stretch md:items-center flex-none w-full z-[60] relative overflow-x-hidden">
-                    <div className="flex items-center gap-2 w-full md:flex-1 max-w-2xl min-w-0">
+               // ✅ 將該行與內部按鈕區整段替換為（sm: 即自動單行並排，不再等到 md:）：
+                <div className="px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] xl:p-4 border-t border-slate-200/90 bg-white/98 backdrop-blur-xl shadow-[0_-6px_20px_rgba(15,23,42,0.06)] flex flex-col sm:flex-row justify-between gap-2 xl:gap-4 items-stretch sm:items-center flex-none w-full z-[60] relative overflow-x-hidden">
+                    <div className="flex items-center gap-2 w-full sm:flex-1 max-w-2xl min-w-0">
                         <input
                             name="remarks"
                             defaultValue={v.remarks}
                             placeholder="內部營運備註 (Internal Remarks)..."
-                            className="flex-1 h-10 xl:h-auto text-xs xl:p-2.5 px-3 border border-slate-200 rounded-xl outline-none focus:border-blue-400 bg-slate-50 font-mono font-bold text-slate-700 min-w-0"
+                            className="flex-1 h-9 xl:h-auto text-xs xl:p-2.5 px-3 border border-slate-200 rounded-xl outline-none focus:border-blue-400 bg-slate-50 font-mono font-bold text-slate-700 min-w-0"
                         />
                         {v.id && (() => {
                             const relatedDocs = allSalesDocs?.filter((d: any) => d.formData?.regMark === v.regMark) || [];
                             if (relatedDocs.length === 0) return null;
                             const typeMap: Record<string, string> = { sales_contract: '合約', purchase_contract: '收車', consignment_contract: '寄賣', invoice: '發票', receipt: '收據', service_invoice: '服務發票' };
                             return (
-                                <div className="flex overflow-x-auto gap-1.5 scrollbar-hide max-w-[45%] md:max-w-[300px] shrink-0">
+                                <div className="flex overflow-x-auto gap-1.5 scrollbar-hide max-w-[45%] sm:max-w-[260px] shrink-0">
                                     {relatedDocs.map((docItem: any) => {
                                         const typeLabel = typeMap[docItem.type] || '單據';
                                         const dateStr = docItem.formData?.docDate
@@ -3814,7 +3836,7 @@ const VehicleFormModal = ({
                                                 key={docItem.id}
                                                 type="button"
                                                 onClick={() => onJumpToDoc(docItem)}
-                                                className="h-10 xl:h-auto px-2.5 py-1.5 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl xl:rounded-lg text-[10px] font-bold hover:bg-blue-100 flex items-center shrink-0 whitespace-nowrap shadow-2xs active:scale-95 touch-manipulation"
+                                                className="h-9 xl:h-auto px-2.5 py-1 bg-blue-50 text-blue-700 border border-blue-200 rounded-xl xl:rounded-lg text-[10px] font-bold hover:bg-blue-100 flex items-center shrink-0 whitespace-nowrap shadow-2xs active:scale-95 touch-manipulation"
                                                 title={docItem.summary}
                                             >
                                                 <FileText size={12} className="mr-1 shrink-0 pointer-events-none"/>
@@ -3827,19 +3849,19 @@ const VehicleFormModal = ({
                         })()}
                     </div>
 
-                    <div className="grid grid-cols-2 md:flex items-center gap-2.5 xl:gap-3 w-full md:w-auto justify-end flex-none">
+                    <div className="grid grid-cols-2 sm:flex items-center gap-2 xl:gap-3 w-full sm:w-auto justify-end flex-none">
                         <button 
                             type="button" 
                             onClick={handleClose} 
-                            className="h-11 xl:h-auto px-5 xl:px-6 xl:py-2.5 text-sm font-bold text-slate-600 bg-slate-100 border border-slate-200 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer select-none touch-manipulation"
+                            className="h-9 xl:h-auto px-4 xl:px-6 xl:py-2.5 text-xs xl:text-sm font-bold text-slate-600 bg-slate-100 border border-slate-200 hover:bg-slate-200 rounded-xl transition-colors cursor-pointer select-none touch-manipulation"
                         >
                             取消
                         </button>
                         <button 
                             type="submit" 
-                            className="h-11 xl:h-auto px-6 xl:px-8 xl:py-2.5 bg-gradient-to-r from-blue-600 to-blue-800 text-white font-black text-sm xl:text-base rounded-xl shadow-md hover:shadow-blue-500/30 transition-all active:scale-95 flex items-center justify-center whitespace-nowrap cursor-pointer select-none touch-manipulation"
+                            className="h-9 xl:h-auto px-5 xl:px-8 xl:py-2.5 bg-gradient-to-r from-blue-600 to-blue-800 text-white font-black text-xs xl:text-base rounded-xl shadow-md hover:shadow-blue-500/30 transition-all active:scale-95 flex items-center justify-center whitespace-nowrap cursor-pointer select-none touch-manipulation"
                         >
-                            <Save size={18} className="mr-1.5 pointer-events-none flex-shrink-0" />
+                            <Save size={16} className="mr-1.5 pointer-events-none flex-shrink-0" />
                             <span className="pointer-events-none">儲存變更</span>
                         </button>
                     </div>
