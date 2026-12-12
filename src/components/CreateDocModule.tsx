@@ -11,6 +11,12 @@ import { calculateAutoLoan } from '@/utils/LoanCalculator';
 const roundMoney = (val: number) => Math.round(((val || 0) + Number.EPSILON) * 100) / 100;
 const formatCurrency = (amount: number) => new Intl.NumberFormat('zh-HK', { style: 'currency', currency: 'HKD', maximumFractionDigits: 0 }).format(roundMoney(amount || 0));
 
+// ★ 本地時區安全今日日期（避免香港時間凌晨 00:00~07:59 因 UTC 時差退回昨天）
+const getLocalTodayStr = () => {
+    const now = new Date();
+    return new Date(now.getTime() - now.getTimezoneOffset() * 60000).toISOString().split('T')[0];
+};
+
 const SignatureModal = ({ onSave, onClose, customerName }: { onSave: (img: string) => void, onClose: () => void, customerName: string }) => {
     const canvasRef = useRef<HTMLCanvasElement>(null);
     const [isDrawing, setIsDrawing] = useState(false);
@@ -117,7 +123,7 @@ const localOptions = [
     {k:'chk_hk_reg', l:'出牌文件'}, {k:'chk_hk_ins', l:'保險'}, {k:'chk_hk_misc', l:'雜費'}
 ];
 
-export default function CreateDocModule({ inventory, openPrintPreview, db, staffId, appId, externalRequest, setExternalRequest, COMPANY_INFO, currentUser, allSalesDocs }: any) { 
+export default function CreateDocModule({ inventory, openPrintPreview, db, staffId, appId, externalRequest, setExternalRequest, COMPANY_INFO, currentUser, allSalesDocs, settings }: any) {
     const [viewMode, setViewMode] = useState<'list' | 'edit'>('list');
     const [docHistory, setDocHistory] = useState<any[]>([]);
     const [mobileStep, setMobileStep] = useState<'list' | 'edit' | 'preview'>('list');
@@ -163,8 +169,8 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
         price: '', vipDiscount: '', deposit: '', balance: '', 
         consignmentMonths: '3',       // ★ 寄賣最短有效期（預設 3 個月）
         waiveConsignmentFees: true,   // ★ 是否豁免客戶保養維護、停泊及宣傳費用
-        docDate: new Date().toISOString().split('T')[0], 
-        deliveryDate: new Date().toISOString().split('T')[0], 
+        docDate: getLocalTodayStr(), 
+        deliveryDate: getLocalTodayStr(), 
         handoverTime: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), 
         remarks: '', paymentMethod: 'Cheque',
         orderType: 'None', overseasCountry: 'Japan', etaFormat: 'date', etaDays: '', etaDate: '',
@@ -287,7 +293,7 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
             setDocVersion(Number(externalRequest.version) || 1);
             setSelectedDocType(externalRequest.type);
             const newFormData = { vipDiscount: '', consignmentMonths: '3', waiveConsignmentFees: true, ...externalRequest.formData };
-            if (!newFormData.docDate) newFormData.docDate = new Date().toISOString().split('T')[0];
+            if (!newFormData.docDate) newFormData.docDate = getLocalTodayStr();
             if (!newFormData.contractPhotos) newFormData.contractPhotos = [];
             
             setFormData(newFormData);
@@ -377,7 +383,7 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
         setDocVersion(Number(doc.version) || 1);
         setSelectedDocType(doc.type);
         const newFormData = { vipDiscount: '', consignmentMonths: '3', waiveConsignmentFees: true, ...doc.formData };
-        if (!newFormData.docDate) newFormData.docDate = doc.updatedAt?.toDate ? doc.updatedAt.toDate().toISOString().split('T')[0] : new Date().toISOString().split('T')[0];
+        if (!newFormData.docDate) newFormData.docDate = doc.updatedAt?.toDate ? doc.updatedAt.toDate().toISOString().split('T')[0] : getLocalTodayStr();
         if (!newFormData.contractPhotos) newFormData.contractPhotos = [];
         
         setFormData(newFormData);
@@ -429,17 +435,17 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
             const vMark = doc.formData?.regMark || `車輛${docIndex+1}`;
             regMarks.push(vMark);
             
-            if (doc.formData?.price) {
-                combinedDocItems.push({ id: `merge_p_${doc.id}`, desc: `[${vMark}] 車價`, amount: Number(String(doc.formData.price).replace(/,/g, '')), isSelected: true });
+           if (doc.formData?.price) {
+                combinedDocItems.push({ id: `merge_p_${doc.id}`, desc: `[${vMark}] 車價`, amount: roundMoney(Number(String(doc.formData.price).replace(/,/g, '')) || 0), isSelected: true });
             }
             if (doc.formData?.vipDiscount) {
                 totalVipDiscount = roundMoney(totalVipDiscount + (Number(String(doc.formData.vipDiscount).replace(/,/g, '')) || 0));
             }
             if (doc.docItems) {
-                doc.docItems.forEach((i: any) => combinedDocItems.push({ ...i, id: `merge_i_${doc.id}_${i.id}`, desc: `[${vMark}] ${i.desc}` }));
+                doc.docItems.forEach((i: any) => combinedDocItems.push({ ...i, id: `merge_i_${doc.id}_${i.id}`, desc: `[${vMark}] ${i.desc}`, amount: roundMoney(Number(i.amount) || 0) }));
             }
             if (doc.depositItems) {
-                doc.depositItems.forEach((d: any) => combinedDepositItems.push({ ...d, id: `merge_d_${doc.id}_${d.id}`, label: `[${vMark}] ${d.label}` }));
+                doc.depositItems.forEach((d: any) => combinedDepositItems.push({ ...d, id: `merge_d_${doc.id}_${d.id}`, label: `[${vMark}] ${d.label}`, amount: roundMoney(Number(d.amount) || 0) }));
             }
         });
 
@@ -600,8 +606,9 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
 
     const addItem = () => {
         if (!newItemDesc || !newItemAmount) return;
+        const amt = roundMoney(Number(String(newItemAmount).replace(/,/g, '')) || 0);
         const finalDesc = newItemDate ? `${newItemDesc} (到期日: ${newItemDate})` : newItemDesc;
-        setDocItems([...docItems, { id: Date.now().toString(), desc: finalDesc, amount: Number(newItemAmount), isSelected: true }]);
+        setDocItems([...docItems, { id: Date.now().toString(), desc: finalDesc, amount: amt, isSelected: true }]);
         setNewItemDesc(''); setNewItemAmount(''); setNewItemDate(''); 
     };
     
@@ -662,7 +669,7 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
             customerId: isAcq ? (car.acquisition?.vendorID || '') : (car.customerID || ''), 
             customerAddress: isAcq ? (car.acquisition?.vendorAddress || '') : (car.customerAddress || ''),
             
-            docDate: new Date().toISOString().split('T')[0], deliveryDate: new Date().toISOString().split('T')[0],
+            docDate: getLocalTodayStr(), deliveryDate: getLocalTodayStr(),
             handoverTime: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }),
             remarks: selectedDocType === 'sales_contract' || selectedDocType === 'quotation' ? DEFAULT_REMARKS : (selectedDocType === 'receipt' ? `收訖 ${car.year || ''} ${car.make || ''} ${car.model || ''}`.trim() : ''), 
             enablePaymentAuth: false,
@@ -735,7 +742,7 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
             consignmentMonths: '3',
             waiveConsignmentFees: true,
             customerName: '', customerId: '', customerAddress: '', customerPhone: '', 
-            transmission: 'Automatic', engineSize: '', mileage: '', previousOwners: '', contractPhotos: [], docDate: new Date().toISOString().split('T')[0], deliveryDate: new Date().toISOString().split('T')[0],
+            transmission: 'Automatic', engineSize: '', mileage: '', previousOwners: '', contractPhotos: [], docDate: getLocalTodayStr(), deliveryDate: getLocalTodayStr(),
             handoverTime: new Date().toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit' }), orderType: 'None', overseasCountry: 'Japan', overseasTotalFee: '', localTotalFee: '',
             paymentMethod: 'Cheque', 
             chk_ov_price: true, chk_ov_local: true, chk_ov_auction: true, chk_ov_shipping: true, chk_ov_ins: true, chk_ov_tax: false, chk_ov_doc: true, chk_ov_misc: false, etaFormat: 'date', etaDays: '', etaDate: '',
@@ -865,7 +872,8 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
             Number(formData.financeRate),
             true, 
             isUsedCar, 
-            formData.financeType as 'HP' | 'Lease'
+            formData.financeType as 'HP' | 'Lease',
+            settings?.commissionTables
         );
         
         if(!calc.error) {
@@ -1633,15 +1641,16 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
                     {toastMsg.text}
                 </div>
             )}
-            <div className="md:hidden bg-white p-2 border-b border-slate-200 flex gap-2 shrink-0">
-                <button onClick={() => setMobileStep('list')} className={`flex-1 py-2 text-xs font-bold rounded-lg flex items-center justify-center transition-colors ${mobileStep==='list' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-50 text-slate-500'}`}><Car size={14} className="mr-1"/> 1. 選車</button>
-                <button onClick={() => setMobileStep('edit')} className={`flex-1 py-2 text-xs font-bold rounded-lg flex items-center justify-center transition-colors ${mobileStep==='edit' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-50 text-slate-500'}`}><Edit size={14} className="mr-1"/> 2. 編輯</button>
-                <button onClick={() => setMobileStep('preview')} className={`flex-1 py-2 text-xs font-bold rounded-lg flex items-center justify-center transition-colors ${mobileStep==='preview' ? 'bg-blue-600 text-white shadow-md' : 'bg-slate-50 text-slate-500'}`}><Eye size={14} className="mr-1"/> 3. 預覽</button>
+            {/* 手機與 iPhone Duo 直立 (<1024px) 顯示三步驟切換器；Duo 橫放與桌面 (>=1024px) 自動隱藏並顯示多欄工作台 */}
+            <div className="lg:hidden bg-white p-1.5 border-b border-slate-200 flex gap-1.5 shrink-0">
+                <button type="button" onClick={() => setMobileStep('list')} className={`flex-1 min-h-[40px] py-2 text-xs font-black rounded-xl flex items-center justify-center transition-colors touch-manipulation ${mobileStep==='list' ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600'}`}><Car size={15} className="mr-1"/> 1. 選車</button>
+                <button type="button" onClick={() => setMobileStep('edit')} className={`flex-1 min-h-[40px] py-2 text-xs font-black rounded-xl flex items-center justify-center transition-colors touch-manipulation ${mobileStep==='edit' ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600'}`}><Edit size={15} className="mr-1"/> 2. 編輯</button>
+                <button type="button" onClick={() => setMobileStep('preview')} className={`flex-1 min-h-[40px] py-2 text-xs font-black rounded-xl flex items-center justify-center transition-colors touch-manipulation ${mobileStep==='preview' ? 'bg-blue-600 text-white shadow-xs' : 'bg-slate-100 text-slate-600'}`}><Eye size={15} className="mr-1"/> 3. 預覽</button>
             </div>
 
-            <div className="flex flex-1 md:flex-row h-full gap-4 relative overflow-hidden md:p-0 p-2">
+            <div className="flex flex-1 lg:flex-row h-full gap-3 xl:gap-4 relative overflow-hidden lg:p-0 p-1.5 min-h-0">
                 
-                <div className={`w-full md:w-1/4 bg-white rounded-xl shadow-sm border border-slate-200 flex-col overflow-hidden ${mobileStep === 'list' ? 'flex' : 'hidden md:flex'}`}>
+                <div className={`w-full lg:w-1/4 bg-white rounded-2xl xl:rounded-xl shadow-xs border border-slate-200 flex-col overflow-hidden ${mobileStep === 'list' ? 'flex' : 'hidden lg:flex'}`}>   
                     <div className="p-3 border-b border-slate-100 bg-slate-50 flex items-center gap-2">
                         <button onClick={() => setViewMode('list')} className="p-1.5 hover:bg-white rounded border bg-white shadow-sm transition-transform active:scale-95 text-slate-500"><ChevronLeft size={16}/></button>
                         <input value={searchTerm} onChange={e => setSearchTerm(e.target.value)} disabled={!!docId && isVehicleLocked} placeholder={docId && isVehicleLocked ? "🔒 列表保護中" : "搜尋車牌/型號..."} className="flex-1 px-2 py-1.5 text-xs bg-white border rounded outline-none focus:ring-2 ring-blue-100 font-bold disabled:opacity-50"/>
@@ -1711,20 +1720,22 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
                     </div>
                 </div>
 
-                <div className={`w-full md:w-[40%] bg-white rounded-xl shadow-sm border border-slate-200 flex-col overflow-hidden ${mobileStep === 'edit' ? 'flex' : 'hidden md:flex'}`}>
-                    <div className="p-3 border-b bg-slate-50 flex justify-between items-center shadow-sm z-10">
-                        <span className="font-bold text-slate-700 text-sm">{docId ? '✏️ 編輯單據' : '📝 新增單據'}</span>
-                        <span className="ml-2 px-1.5 py-0.5 text-[10px] font-mono bg-blue-100 text-blue-700 rounded">v{docVersion}</span>
-                        <div className="flex gap-2">
-                            <button type="button" onClick={() => setShowSignaturePad(true)} className="px-3 py-1.5 bg-yellow-500 text-yellow-950 rounded text-xs font-bold flex items-center shadow-sm active:scale-95 transition-transform hover:bg-yellow-400">
-                                <PenTool size={14} className="mr-1"/> 電子簽署
+                <div className={`w-full lg:w-[42%] xl:w-[40%] bg-white rounded-2xl xl:rounded-xl shadow-xs border border-slate-200 flex-col overflow-hidden ${mobileStep === 'edit' ? 'flex' : 'hidden lg:flex'}`}>
+                    <div className="p-2.5 xl:p-3 border-b bg-slate-50 flex flex-wrap justify-between items-center gap-2 shadow-2xs z-10">
+                        <div className="flex items-center shrink-0">
+                            <span className="font-bold text-slate-700 text-sm">{docId ? '✏️ 編輯單據' : '📝 新增單據'}</span>
+                            <span className="ml-1.5 px-1.5 py-0.5 text-[10px] font-mono font-bold bg-blue-100 text-blue-700 rounded">v{docVersion}</span>
+                        </div>
+                        <div className="flex items-center gap-1.5 ml-auto">
+                            <button type="button" onClick={() => setShowSignaturePad(true)} className="min-h-[38px] xl:min-h-0 px-2.5 xl:px-3 py-1.5 bg-yellow-400 text-yellow-950 rounded-xl xl:rounded text-xs font-black flex items-center shadow-2xs active:scale-95 transition-transform hover:bg-yellow-300 whitespace-nowrap touch-manipulation">
+                                <PenTool size={13} className="mr-1 shrink-0"/> 簽署
                             </button>
 
-                            <button onClick={handleResetForm} className="px-3 py-1.5 bg-slate-200 text-slate-600 rounded text-xs font-bold flex items-center shadow-sm active:scale-95 transition-transform hover:bg-slate-300" title="還原至最初載入的狀態">
-                                <RefreshCw size={14} className="mr-1"/> 重置
+                            <button type="button" onClick={handleResetForm} className="min-h-[38px] xl:min-h-0 px-2.5 xl:px-3 py-1.5 bg-slate-200 text-slate-700 rounded-xl xl:rounded text-xs font-bold flex items-center shadow-2xs active:scale-95 transition-transform hover:bg-slate-300 whitespace-nowrap touch-manipulation" title="還原至最初載入的狀態">
+                                <RefreshCw size={13} className="mr-1 shrink-0"/> 重置
                             </button>
-                            <button onClick={saveDocRecord} className="px-4 py-1.5 bg-white border border-slate-300 text-slate-700 rounded text-xs font-bold flex items-center shadow-sm active:scale-95 transition-transform hover:bg-slate-50"><Save size={14} className="mr-1"/> 儲存</button>
-                            <button onClick={handlePrint} className="px-5 py-1.5 bg-slate-800 text-white rounded text-xs font-bold flex items-center shadow-md active:scale-95 transition-transform hover:bg-slate-700"><Printer size={14} className="mr-1"/> 列印</button>
+                            <button type="button" onClick={saveDocRecord} className="min-h-[38px] xl:min-h-0 px-3 xl:px-4 py-1.5 bg-white border border-slate-300 text-slate-700 rounded-xl xl:rounded text-xs font-bold flex items-center shadow-2xs active:scale-95 transition-transform hover:bg-slate-50 whitespace-nowrap touch-manipulation"><Save size={13} className="mr-1 shrink-0"/> 儲存</button>
+                            <button type="button" onClick={handlePrint} className="min-h-[38px] xl:min-h-0 px-3.5 xl:px-5 py-1.5 bg-slate-800 text-white rounded-xl xl:rounded text-xs font-bold flex items-center shadow-sm active:scale-95 transition-transform hover:bg-slate-700 whitespace-nowrap touch-manipulation"><Printer size={13} className="mr-1 shrink-0"/> 列印</button>
                         </div>
                     </div>
                     <div className="flex-1 overflow-y-auto p-4 space-y-4">
@@ -2199,11 +2210,11 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
                                     ))}
                                     {docItems.length === 0 && <div className="text-gray-400 text-xs text-center italic py-4 border border-dashed rounded-lg">無額外項目</div>}
                                 </div>
-                                <div className="flex gap-2 pt-3 border-t border-green-200">
-                                    <input value={newItemDesc} onChange={e=>setNewItemDesc(e.target.value)} placeholder="新增項目 (如: 驗車/代辦)..." className="flex-1 text-xs border rounded-lg p-2 outline-none focus:ring-2 ring-green-200"/>
-                                    <input type="date" value={newItemDate} onChange={e=>setNewItemDate(e.target.value)} title="到期日 (選填)" className="w-28 text-[10px] border rounded-lg p-2 outline-none focus:ring-2 ring-green-200 text-slate-500 cursor-pointer"/>
-                                    <input type="number" value={newItemAmount} onChange={e=>setNewItemAmount(e.target.value)} placeholder="$ 金額" className="w-20 text-xs border rounded-lg p-2 outline-none font-mono text-right focus:ring-2 ring-green-200"/>
-                                    <button type="button" onClick={addItem} className="bg-green-600 text-white px-3 rounded-lg text-xs font-bold hover:bg-green-700 shadow-sm"><Plus size={16}/></button>
+                                <div className="flex flex-wrap sm:flex-nowrap gap-1.5 pt-3 border-t border-green-200 items-center">
+                                    <input value={newItemDesc} onChange={e=>setNewItemDesc(e.target.value)} placeholder="新增項目 (如: 驗車/代辦)..." className="w-full sm:w-auto sm:flex-1 h-10 xl:h-auto text-xs border rounded-xl xl:rounded-lg p-2 outline-none focus:ring-2 ring-green-200 min-w-[110px]"/>
+                                    <input type="date" value={newItemDate} onChange={e=>setNewItemDate(e.target.value)} title="到期日 (選填)" className="flex-1 sm:flex-none sm:w-[130px] xl:w-28 h-10 xl:h-auto min-w-0 text-[11px] xl:text-[10px] border rounded-xl xl:rounded-lg px-2 py-1.5 outline-none focus:ring-2 ring-green-200 text-slate-600 font-mono cursor-pointer"/>
+                                    <input type="number" inputMode="decimal" value={newItemAmount} onChange={e=>setNewItemAmount(e.target.value)} placeholder="$ 金額" className="w-24 xl:w-20 h-10 xl:h-auto text-xs border rounded-xl xl:rounded-lg p-2 outline-none font-mono text-right focus:ring-2 ring-green-200 shrink-0"/>
+                                    <button type="button" onClick={addItem} className="w-10 h-10 xl:w-auto xl:h-auto xl:px-3 xl:py-2 bg-green-600 text-white rounded-xl xl:rounded-lg text-xs font-bold hover:bg-green-700 shadow-xs flex items-center justify-center shrink-0 touch-manipulation"><Plus size={16}/></button>
                                 </div>
                             </div>
                           )}
@@ -2235,56 +2246,55 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
                 <div 
                     className={
                         isPreviewExpanded
-                            ? 'fixed inset-0 z-[9990] bg-slate-900/90 backdrop-blur-sm flex flex-col overflow-hidden items-center p-3 md:p-6 animate-fade-in'
-                            : `flex-1 bg-slate-200/80 rounded-xl border border-slate-300 flex flex-col overflow-hidden items-center p-4 relative ${mobileStep === 'preview' ? 'flex' : 'hidden md:flex'}`
+                            ? 'fixed inset-0 z-[9990] bg-slate-900/90 backdrop-blur-sm flex flex-col overflow-hidden items-center pt-[max(0.75rem,env(safe-area-inset-top))] pb-[max(0.75rem,env(safe-area-inset-bottom))] px-3 md:p-6 animate-fade-in'
+                            : `flex-1 bg-slate-200/80 rounded-2xl xl:rounded-xl border border-slate-300 flex flex-col overflow-hidden items-center p-3 xl:p-4 relative ${mobileStep === 'preview' ? 'flex' : 'hidden lg:flex'}`
                     }
                 >
                     
-                    <div className={`w-full ${isPreviewExpanded ? 'max-w-[960px]' : 'max-w-[800px]'} flex justify-between items-center mb-3 flex-none gap-2`}>
-                        <div className="text-xs font-bold text-slate-600 uppercase tracking-widest flex items-center bg-white/95 px-3 py-1.5 rounded-full shadow-sm">
+                    <div className={`w-full ${isPreviewExpanded ? 'max-w-[960px]' : 'max-w-[800px]'} flex flex-wrap justify-between items-center mb-2.5 xl:mb-3 flex-none gap-2`}>
+                        <div className="text-xs font-bold text-slate-600 uppercase tracking-widest flex items-center bg-white/95 px-3 py-1.5 rounded-full shadow-2xs">
                             <Eye size={14} className="mr-1.5 text-blue-600"/>
                             {isPreviewExpanded ? '放大核對模式 (ESC 復原)' : 'Live Preview 實時預覽'}
                         </div>
                         
-                        <div className="flex items-center gap-2">
+                        <div className="flex items-center gap-2 ml-auto">
                             <button 
                                 type="button"
                                 onClick={() => setShowStampAndSig(!showStampAndSig)}
-                                className={`flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm border cursor-pointer select-none ${showStampAndSig ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100' : 'bg-white text-slate-400 border-slate-200 hover:bg-slate-50'}`}
+                                className={`min-h-[36px] xl:min-h-0 flex items-center gap-1.5 px-3 py-1.5 rounded-full text-xs font-bold transition-all shadow-2xs border cursor-pointer select-none touch-manipulation ${showStampAndSig ? 'bg-indigo-50 text-indigo-700 border-indigo-200 hover:bg-indigo-100' : 'bg-white text-slate-400 border-slate-200 hover:bg-slate-50'}`}
                                 title="切換顯示或隱藏單據上的電子印章與簽名"
                             >
                                 {showStampAndSig ? <Check size={14} className="text-indigo-500 pointer-events-none" /> : <X size={14} className="text-slate-400 pointer-events-none" />}
-                                <span>{showStampAndSig ? '電子印章：顯示' : '電子印章：隱藏'}</span>
+                                <span>{showStampAndSig ? '印章：顯示' : '印章：隱藏'}</span>
                             </button>
 
-                            {/* ★ 一鍵放大 / 復原按鈕 */}
                             <button
                                 type="button"
                                 onClick={() => setIsPreviewExpanded(!isPreviewExpanded)}
-                                className={`flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all shadow-sm cursor-pointer select-none active:scale-95 ${isPreviewExpanded ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-white hover:bg-blue-50 text-blue-700 border border-blue-200'}`}
+                                className={`min-h-[36px] xl:min-h-0 flex items-center gap-1.5 px-3.5 py-1.5 rounded-full text-xs font-bold transition-all shadow-2xs cursor-pointer select-none active:scale-95 touch-manipulation ${isPreviewExpanded ? 'bg-amber-500 hover:bg-amber-400 text-slate-950' : 'bg-white hover:bg-blue-50 text-blue-700 border border-blue-200'}`}
                                 title={isPreviewExpanded ? '復原視窗' : '全螢幕放大核對'}
                             >
                                 {isPreviewExpanded ? <Minimize2 size={14} /> : <Maximize2 size={14} />}
-                                <span>{isPreviewExpanded ? '復原視窗' : '放大核對'}</span>
+                                <span>{isPreviewExpanded ? '復原' : '放大核對'}</span>
                             </button>
 
                             <button 
                                 type="button"
                                 onClick={handlePrint}
-                                className={`${isPreviewExpanded ? 'flex' : 'md:hidden flex'} bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-full text-xs font-bold items-center gap-1 shadow-md active:scale-95 transition-all cursor-pointer select-none`}
+                                className={`${isPreviewExpanded ? 'flex' : 'lg:hidden flex'} min-h-[36px] xl:min-h-0 bg-blue-600 hover:bg-blue-700 text-white px-3.5 py-1.5 rounded-full text-xs font-bold items-center gap-1 shadow-md active:scale-95 transition-all cursor-pointer select-none touch-manipulation`}
                             >
                                 <Printer size={14} className="pointer-events-none" />
-                                <span>列印 / 輸出 PDF</span>
+                                <span>列印 PDF</span>
                             </button>
                         </div>
                     </div>
 
-                    <div className="w-full h-full flex justify-center overflow-hidden">
+                    <div className="w-full h-full flex justify-center overflow-hidden pb-14 lg:pb-0">
                         <LivePreview />
                     </div>
 
                     {!isPreviewExpanded && (
-                        <div className="md:hidden fixed bottom-4 left-4 right-4 z-50 bg-slate-900/95 backdrop-blur-md text-white p-3 rounded-2xl shadow-2xl border border-white/10 flex items-center justify-between print:hidden animate-fade-in">
+                        <div className="lg:hidden fixed bottom-[max(0.75rem,env(safe-area-inset-bottom))] left-3 right-3 z-50 bg-slate-900/95 backdrop-blur-md text-white p-3 rounded-2xl shadow-2xl border border-white/10 flex items-center justify-between print:hidden animate-fade-in">
                             <div className="flex flex-col pl-1">
                                 <span className="text-[9px] font-bold text-slate-400 uppercase tracking-wider">Action Required</span>
                                 <span className="text-xs font-black text-white">確認單據內容無誤？</span>
@@ -2293,14 +2303,14 @@ export default function CreateDocModule({ inventory, openPrintPreview, db, staff
                                 <button
                                     type="button"
                                     onClick={() => setMobileStep('edit')}
-                                    className="bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer select-none transition-colors"
+                                    className="min-h-[40px] bg-slate-800 hover:bg-slate-700 text-slate-200 px-3.5 py-2 rounded-xl text-xs font-bold cursor-pointer select-none transition-colors touch-manipulation"
                                 >
                                     返回修改
                                 </button>
                                 <button
                                     type="button"
                                     onClick={handlePrint}
-                                    className="bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-lg cursor-pointer select-none active:scale-95 transition-transform"
+                                    className="min-h-[40px] bg-gradient-to-r from-blue-600 to-indigo-600 hover:from-blue-500 hover:to-indigo-500 text-white px-4 py-2 rounded-xl text-xs font-black flex items-center gap-1.5 shadow-lg cursor-pointer select-none active:scale-95 transition-transform touch-manipulation"
                                 >
                                     <Printer size={14} className="pointer-events-none" />
                                     <span>確認並列印 PDF</span>
