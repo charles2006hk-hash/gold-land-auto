@@ -3812,7 +3812,7 @@ const VehicleFormModal = ({
                 </div> {/* ⬅️ ✅ 核心修復：精確關閉「分頁內容滾動區」，釋放底部空間！ */}
 
                 {/* ★ 底部儲存列：手機與 iPhone Duo 緊貼物理螢幕底端盡頭，桌面 xl 維持原高 */}
-               // ✅ 將該行與內部按鈕區整段替換為（sm: 即自動單行並排，不再等到 md:）：
+               
                 <div className="px-3 pt-2 pb-[max(0.5rem,env(safe-area-inset-bottom))] xl:p-4 border-t border-slate-200/90 bg-white/98 backdrop-blur-xl shadow-[0_-6px_20px_rgba(15,23,42,0.06)] flex flex-col sm:flex-row justify-between gap-2 xl:gap-4 items-stretch sm:items-center flex-none w-full z-[60] relative overflow-x-hidden">
                     <div className="flex items-center gap-2 w-full sm:flex-1 max-w-2xl min-w-0">
                         <input
